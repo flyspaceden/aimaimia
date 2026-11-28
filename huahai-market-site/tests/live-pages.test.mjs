@@ -98,4 +98,10 @@ test('塘口页：AI 分析暂无、过期、缺省、转义', () => {
   assert.match(stale, /暂无分析/); assert.doesNotMatch(stale, /data-ai-level/);
   assert.doesNotMatch(page(p => { delete p.analysis; }), /data-live-ai/);
   assert.match(page(p => { p.analysis.items[0].label = '<b>氨氮</b>'; }), /&lt;b&gt;氨氮/);
+  assert.match(noData, /不是探头实测。数据恢复后自动更新。/);
+  const down = page(p => { for (const r of p.readings) if (r.value !== null) r.observed_at = '2026-11-26T03:00:00Z'; });
+  assert.match(down, /tag-warn">数据中断/); assert.match(down, /data-ai="tan"[\s\S]*?暂无分析/); assert.doesNotMatch(down, /data-ai-level/);
+  const mid = page(p => { p.analysis.level = 'MEDIUM'; }), high = page(p => { p.analysis.level = 'HIGH'; });
+  assert.match(mid, /tag tag-mid" data-ai-level="MEDIUM">风险 中/); assert.doesNotMatch(mid, /tag-demo/);
+  assert.match(high, /tag tag-warn" data-ai-level="HIGH">风险 高/);
 });

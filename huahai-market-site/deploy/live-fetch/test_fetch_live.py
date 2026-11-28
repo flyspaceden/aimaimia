@@ -185,7 +185,11 @@ def with_analysis(value):
 
 class AnalysisTest(unittest.TestCase):
     def test_accepts_with_and_without_analysis(self):
-        self.assertIs(fetch_live.clean_index(copy.deepcopy(INDEX))["schema"], 1)
+        bare = copy.deepcopy(INDEX)
+        del bare["bases"][0]["ponds"][0]["analysis"]
+        cleaned = fetch_live.clean_index(bare)
+        self.assertIs(cleaned["schema"], 1)
+        self.assertNotIn("analysis", cleaned["bases"][0]["ponds"][0])
         for value in (OK, NO_DATA):
             cleaned = fetch_live.clean_index(with_analysis(value))
             self.assertEqual(cleaned["bases"][0]["ponds"][0]["analysis"], value)
@@ -215,10 +219,13 @@ class AnalysisTest(unittest.TestCase):
                 fetch_live.clean_index(with_analysis(value))
 
     def test_other_extra_pond_key_still_rejected(self):
-        data = copy.deepcopy(INDEX)
-        data["bases"][0]["ponds"][0]["manager"] = "张三"
-        with self.assertRaises(ValueError):
-            fetch_live.clean_index(data)
+        bare = copy.deepcopy(INDEX)
+        del bare["bases"][0]["ponds"][0]["analysis"]
+        for base in (bare, copy.deepcopy(INDEX)):
+            data = copy.deepcopy(base)
+            data["bases"][0]["ponds"][0]["manager"] = "张三"
+            with self.assertRaises(ValueError):
+                fetch_live.clean_index(data)
 
 
 if __name__ == "__main__":

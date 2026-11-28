@@ -88,6 +88,7 @@ img { max-width: 100%; }
 .crumbs { display: flex; gap: 8px; flex-wrap: wrap; font-size: 13.5px; color: var(--dim); margin-bottom: 18px; } .crumbs a { color: var(--muted); }
 .tag { display: inline-flex; align-items: center; gap: 4px; padding: 2px 10px; border-radius: 999px; font-size: 12.5px; font-weight: 600; border: 1px solid var(--line2); color: var(--muted); background: var(--panel2); white-space: nowrap; }
 .tag-demo { color: #855514; border-color: #f1d6a5; background: #fff7e6; }
+.tag-mid { color: #855514; border-color: #f1d6a5; background: #fff7e6; }
 .tag-ok { color: var(--green); border-color: #b7dcc2; background: var(--soft); }
 .tag-warn { color: var(--red); border-color: #f3c3c3; background: #fdeeee; }
 .tag-info { color: var(--cyan); border-color: #b5dce2; background: var(--teal-soft); }

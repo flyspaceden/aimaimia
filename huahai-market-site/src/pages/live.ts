@@ -82,18 +82,18 @@ export function liveBasePage(code: string, feed: LiveFeed, now: number): string 
 }
 
 // ---------- 真实塘口页 ----------
-const LEVELS = { LOW: ['tag-ok', '风险 低'], MEDIUM: ['tag-demo', '风险 中'], HIGH: ['tag-warn', '风险 高'] } as const;
+const LEVELS = { LOW: ['tag-ok', '风险 低'], MEDIUM: ['tag-mid', '风险 中'], HIGH: ['tag-warn', '风险 高'] } as const;
 const AI_NOTE = '由水温、pH、溶氧等实时读数分析得出，不是探头实测。';
 /** AI 分析格：数值、范围是物联网后端格式化好的文字，原样显示（转义），不经过 valueText。 */
 const aiTile = (it: LiveAnalysisItem, fresh: boolean) =>
   `<div class="rd live-rd rd-ai${fresh ? '' : ' rd-stale'}" data-ai="${it.key}"><span class="xs muted">${esc(it.label)}</span><b class="mono">${fresh ? `${esc(it.value!)}${it.unit ? `<small> ${esc(it.unit)}</small>` : ''}` : '—'}</b><span class="xs rd-time">${fresh ? `范围 ${esc(it.low!)}–${esc(it.high!)}` : '暂无分析'}</span></div>`;
-/** AI 水质分析区块：塘没有 analysis 时不显示；NO_DATA 或分析过期时显示“暂无分析”。 */
-function analysisBlock(pond: LivePond, now: number): string {
+/** AI 水质分析区块：塘没有 analysis 时不显示；NO_DATA、分析过期或塘口整体数据中断时显示“暂无分析”。 */
+function analysisBlock(pond: LivePond, pondStale: boolean, now: number): string {
   const a = pond.analysis;
   if (!a) return '';
-  const ok = a.status === 'OK' && analysisFresh(a, now) ? a : null;
+  const ok = !pondStale && a.status === 'OK' && analysisFresh(a, now) ? a : null;
   const level = ok ? `<span class="tag ${LEVELS[ok.level][0]}" data-ai-level="${ok.level}">${LEVELS[ok.level][1]}</span>` : '';
-  const note = ok ? `${AI_NOTE}${stamp(ok.analyzed_at, now)} 分析` : `${AI_NOTE}探头恢复上报后自动更新。`;
+  const note = ok ? `${AI_NOTE}${stamp(ok.analyzed_at, now)} 分析` : `${AI_NOTE}数据恢复后自动更新。`;
   return `<section class="section live-ai" data-live-ai>
     <div class="row"><h2>AI 水质分析</h2><span class="tag tag-info">AI 分析</span>${level}</div>
     <div class="live-tiles">${a.items.map(it => aiTile(it, !!ok)).join('')}</div>
@@ -125,7 +125,7 @@ export function livePondPage(code: string, feed: LiveFeed, curves: PondCurves, r
   ${pageHead(`${base.name} · 真实监测`, pond.name, '', meta)}
   ${banner(idx, now)}
   ${pond.readings.length ? tiles(pond.readings, now) : '<p class="muted">这口塘暂未公开读数。</p>'}
-  ${analysisBlock(pond, now)}
+  ${analysisBlock(pond, stale, now)}
   <section class="section live-curves-sec">
     <div class="sec-head"><div><div class="kicker">变化曲线</div><h2>水质走势</h2></div>
       <div class="seg" role="group" aria-label="时间范围">${liveRanges.map(x => `<button class="seg-i" data-range="${x.id}" aria-pressed="${x.id === range}">${x.label}</button>`).join('')}</div></div>

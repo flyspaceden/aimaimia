@@ -140,7 +140,7 @@ export function valueText(v: number): string;     // |v|≥100 取整；≥10 �
 ```js
 export const SAMPLE_NOW = Date.UTC(2026, 10, 26, 6, 35, 0);   // 北京时间 2026-11-26 14:35
 export function sampleIndex(now = Date.now());  // generated_at = now 取整到秒；公司“华海农科”；基地 yx“阳江永兴基地”；塘 yx-00“永兴 0 号塘” 5 亩
-// 读数 r1 溶解氧 6.82 mg/L、r2 水温 24.3 ℃、r3 pH 7.92（单位 ""）、r4 氨氮 0.03 mg/L，observed_at = now − 60 秒；r5 盐度 ‰ 无读数（value/observed_at 均为 null）
+// 读数 r1 溶解氧 6.82 mg/L、r2 水温 24.3 ℃、r3 pH 7.92（单位 ""）、r4 电导率（2026-11-28 因 AI 分析调整：原为氨氮 0.03 mg/L，现与样例一致改为电导率 2 号探头 μS/cm），observed_at = now − 60 秒；r5 盐度 ‰ 无读数（value/observed_at 均为 null）
 export function samplePond(now = Date.now());   // r1–r4 三个范围各自满点（288 / 168 / 180），按公式确定性生成，不用 Math.random；r5 不出现
 ```
 
