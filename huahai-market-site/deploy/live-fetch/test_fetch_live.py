@@ -204,6 +204,7 @@ class AnalysisTest(unittest.TestCase):
             mutate(lambda a: a["items"][0].update(key="nh3")),
             mutate(lambda a: a["items"][0].update(conclusion="x")),
             mutate(lambda a: a["items"].append(dict(a["items"][0]))),
+            mutate(lambda a: a["items"][1].update(key="tan")),
             mutate(lambda a: a.update(items=[])),
             mutate(lambda a: a["items"][0].update(value="1"), base=NO_DATA),
             mutate(lambda a: a.update(level="LOW"), base=NO_DATA),

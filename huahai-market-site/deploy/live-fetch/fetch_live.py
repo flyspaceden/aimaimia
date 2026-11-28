@@ -124,7 +124,7 @@ def clean_index(raw):
         _coord(base["lat"], 90, "lat")
         _coord(base["lng"], 180, "lng")
         for pond in _list(base["ponds"], 1, 50, "ponds"):
-            _keys(pond, POND_KEYS + ("analysis",) if "analysis" in pond else POND_KEYS, "pond")
+            _keys(pond, POND_KEYS + ("analysis",) if isinstance(pond, dict) and "analysis" in pond else POND_KEYS, "pond")
             _code(pond["code"], POND_CODE, "塘代号")
             _need(pond["code"] not in seen_pond, "塘代号重复")
             seen_pond.add(pond["code"])

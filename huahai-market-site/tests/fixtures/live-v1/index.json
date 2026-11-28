@@ -47,10 +47,10 @@
             },
             {
               "key": "r4",
-              "label": "氨氮 · 2 号探头",
-              "metric_name": "氨氮",
-              "unit": "mg/L",
-              "value": 0.03,
+              "label": "电导率 · 2 号探头",
+              "metric_name": "电导率",
+              "unit": "μS/cm",
+              "value": 8025,
               "observed_at": "2026-11-26T06:34:00Z"
             },
             {
@@ -61,7 +61,30 @@
               "value": null,
               "observed_at": null
             }
-          ]
+          ],
+          "analysis": {
+            "status": "OK",
+            "analyzed_at": "2026-11-26T06:33:00Z",
+            "level": "LOW",
+            "items": [
+              {
+                "key": "tan",
+                "label": "氨氮",
+                "unit": "mg/L",
+                "value": "0.2",
+                "low": "0.1",
+                "high": "0.4"
+              },
+              {
+                "key": "no2",
+                "label": "亚硝酸盐",
+                "unit": "mg/L",
+                "value": "0.05",
+                "low": "0.01",
+                "high": "0.10"
+              }
+            ]
+          }
         }
       ]
     }
