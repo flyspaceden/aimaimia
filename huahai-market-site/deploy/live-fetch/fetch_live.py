@@ -22,6 +22,10 @@ POND_CODE = re.compile(r"[a-z0-9]{1,12}-[a-z0-9]{1,12}", re.ASCII)
 READING_KEY = re.compile(r"r[0-9]{1,3}", re.ASCII)
 POND_FILE = re.compile(r"pond-[a-z0-9]{1,12}-[a-z0-9]{1,12}\.json", re.ASCII)
 RANGES = {"24h": 300, "7d": 200, "30d": 200}
+POND_KEYS = ("code", "name", "area_value", "area_unit", "readings")
+ANALYSIS_NUMBER = re.compile(r"[0-9]{1,3}(\.[0-9]{1,3})?", re.ASCII)
+ANALYSIS_ITEM_KEYS = ("tan", "no2")
+ANALYSIS_LEVELS = ("LOW", "MEDIUM", "HIGH")
 
 
 def _need(ok, what):
@@ -78,6 +82,29 @@ def _coord(value, limit, what):
     return value
 
 
+def _analysis(value):
+    """塘的可选键 analysis：OK 或 NO_DATA 两种形态，各层键必须恰好是契约列的那些。"""
+    _need(isinstance(value, dict), "analysis 不是对象")
+    status = value.get("status")
+    _need(status in ("OK", "NO_DATA"), "analysis.status 不对")
+    ok = status == "OK"
+    _keys(value, ("status", "analyzed_at", "level", "items") if ok else ("status", "items"), "analysis")
+    if ok:
+        _time(value["analyzed_at"], "analysis.analyzed_at")
+        _need(value["level"] in ANALYSIS_LEVELS, "analysis.level 不对")
+    seen = set()
+    for item in _list(value["items"], 1, 2, "analysis.items"):
+        _keys(item, ("key", "label", "unit", "value", "low", "high") if ok else ("key", "label", "unit"), "analysis 项")
+        _need(item["key"] in ANALYSIS_ITEM_KEYS, "analysis 项 key 不对")
+        _need(item["key"] not in seen, "analysis 项 key 重复")
+        seen.add(item["key"])
+        _text(item["label"], 1, 20, "analysis 项 label")
+        _text(item["unit"], 0, 12, "analysis 项 unit")
+        if ok:
+            for key in ("value", "low", "high"):
+                _code(item[key], ANALYSIS_NUMBER, "analysis 项 " + key)
+
+
 def clean_index(raw):
     _keys(raw, ("schema", "generated_at", "company", "bases"), "index")
     _need(raw["schema"] == 1 and not isinstance(raw["schema"], bool), "schema 不是 1")
@@ -97,7 +124,7 @@ def clean_index(raw):
         _coord(base["lat"], 90, "lat")
         _coord(base["lng"], 180, "lng")
         for pond in _list(base["ponds"], 1, 50, "ponds"):
-            _keys(pond, ("code", "name", "area_value", "area_unit", "readings"), "pond")
+            _keys(pond, POND_KEYS + ("analysis",) if "analysis" in pond else POND_KEYS, "pond")
             _code(pond["code"], POND_CODE, "塘代号")
             _need(pond["code"] not in seen_pond, "塘代号重复")
             seen_pond.add(pond["code"])
@@ -118,6 +145,8 @@ def clean_index(raw):
                 if reading["value"] is not None:
                     _number(reading["value"], "value")
                     _time(reading["observed_at"], "observed_at")
+            if "analysis" in pond:
+                _analysis(pond["analysis"])
     return raw
 
 
