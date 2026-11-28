@@ -81,5 +81,5 @@ test('真实基地与塘口路由', () => {
 test('页面安全策略只允许请求本站，提示条不再说全部是示例', () => {
   const html = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
   assert.match(html, /connect-src 'self';/); assert.equal(html.includes("connect-src 'none'"), false);
-  assert.match(html, /标有“实时数据”的是真实监测数据，其余为演示/); assert.equal(html.includes('均为示例'), false);
+  assert.match(html, /标有“实时数据”的是真实监测数据，标“AI 分析”的是平台根据实时读数分析的结果，其余为演示/); assert.equal(html.includes('均为示例'), false);
 });
