@@ -15,7 +15,7 @@ test('塘口页：读数、更新时间、空读数、曲线张数、无内联�
   assert.match(html, /tag-ok">实时数据/); assert.match(html, /更新于 14:35/);
   assert.match(html, /data-reading="r1"[^>]*>[\s\S]*?6\.82[\s\S]*?mg\/L/);
   assert.match(html, /data-reading="r5"[^>]*>[\s\S]*?暂无读数/);
-  assert.equal((html.match(/<svg class="chart chart-time/g) || []).length, 5); // 4 条真实 + 亚硝酸盐演示（样例已有真实氨氮）
+  assert.equal((html.match(/<svg class="chart chart-time/g) || []).length, 4); // r1–r4 四条带曲线的真实读数
   assert.equal((html.match(/曲线准备中/g) || []).length, 1);
   assert.match(html, /data-range="24h" aria-pressed="true"/); assert.match(html, /data-range="7d" aria-pressed="false"/);
   assert.match(html, /href="#live\/yx"/); assert.match(html, /约每 5 分钟更新一次/);
@@ -56,6 +56,7 @@ test('基地页、基地列表、首页面板、标题', () => {
   const panel = homeLivePanel(feed, now);
   assert.match(panel, /data-live-slot="home"/); assert.match(panel, /永兴 0 号塘 · 实时水质/); assert.match(panel, /href="#pond\/yx-00"/);
   assert.equal(panel.includes('暂无读数'), false);
+  assert.doesNotMatch(panel, /data-live-ai/); assert.doesNotMatch(page, /data-live-ai/); assert.doesNotMatch(grid, /data-live-ai/);
   assert.match(demoHeroPanel(), /data-live-slot="home"[\s\S]*tag-demo/);
   assert.match(homePage(demoHeroPanel()), /data-counter="samples"/);
   assert.deepEqual([liveTitle('pond', 'yx-00', feed), liveTitle('live', 'yx', feed), liveTitle('pond', 'yx-00', { status: 'loading' })], ['永兴 0 号塘', '阳江永兴基地', undefined]);
@@ -78,29 +79,29 @@ test('曲线文件比索引旧 15 分钟以上时说明曲线截至何时', () =
   assert.equal(livePondPage('yx-00', feed, curves, '24h', now).includes('探头曲线截至'), false);
 });
 
-test('塘口页：氨氮、亚硝酸盐演示读数与曲线，标“演示”，真实读数出现后自动让位', () => {
-  const raw = sampleIndex(now); raw.bases[0].ponds[0].readings.splice(3, 1);   // 去掉样例里的真实氨氮
-  const noNh3 = { status: 'ok', index: parseIndex(raw) };
-  const html = livePondPage('yx-00', noNh3, curves, '24h', now);
-  assert.match(html, /data-demo-reading="d1"[\s\S]*?氨氮[\s\S]*?tag-demo[\s\S]*?0\.\d{3}<small> mg\/L/);
-  assert.match(html, /data-demo-reading="d2"[\s\S]*?亚硝酸盐[\s\S]*?tag-demo[\s\S]*?0\.\d{3}<small> mg\/L/);
-  assert.equal((html.match(/live-curve-demo/g) || []).length, 2);
-  assert.match(html, /标“演示”的氨氮、亚硝酸盐为演示数据/);
-  assert.match(html, /tag-ok">实时数据/);                       // 演示项不影响实时/中断判断
-  assert.equal((livePondPage('yx-00', noNh3, { status: 'missing' }, '30d', now).match(/live-curve-demo[\s\S]*?<svg class="chart chart-time/g) || []).length, 2);
-  const real = livePondPage('yx-00', feed, curves, '24h', now);    // 样例有真实氨氮：只演示亚硝酸盐
-  assert.equal(real.includes('data-demo-reading="d1"'), false); assert.match(real, /data-demo-reading="d2"/);
-  assert.match(real, /标“演示”的亚硝酸盐为演示数据/);
-  assert.equal(homeLivePanel(noNh3, now).includes('tag-demo'), false); // 首页面板只放真实读数
-  assert.match(html, /aria-label="氨氮（演示）曲线/); assert.match(html, /（标“演示”的项目除外）/);
-  assert.equal(/style=/.test(html), false);
-  const byMetric = sampleIndex(now); byMetric.bases[0].ponds[0].readings[3].label = '2 号探头'; byMetric.bases[0].ponds[0].readings[3].metric_name = 'NH4+';
-  assert.equal(livePondPage('yx-00', { status: 'ok', index: parseIndex(byMetric) }, curves, '24h', now).includes('data-demo-reading="d1"'), false);
-  const variant = sampleIndex(now); variant.bases[0].ponds[0].readings[3].label = '亚硝氮'; variant.bases[0].ponds[0].readings[3].metric_name = 'x';
-  assert.equal(livePondPage('yx-00', { status: 'ok', index: parseIndex(variant) }, curves, '24h', now).includes('data-demo-reading="d2"'), false);
-  const none = sampleIndex(now); none.bases[0].ponds[0].readings = [];
-  const empty = livePondPage('yx-00', { status: 'ok', index: parseIndex(none) }, curves, '24h', now);
-  assert.match(empty, /这口塘暂未公开读数/); assert.equal(empty.includes('tag-demo'), false);
-  const late = livePondPage('yx-00', noNh3, curves, '24h', now + 2 * 3_600_000);
-  assert.match(late, /rd-demo rd-demo-off/);
+test('塘口页：AI 分析区块', () => {
+  const html = livePondPage('yx-00', feed, curves, '24h', now);
+  assert.match(html, /data-live-ai[\s\S]*AI 水质分析[\s\S]*tag-info">AI 分析[\s\S]*data-ai-level="LOW"[\s\S]*风险 低/);
+  assert.match(html, /data-ai="tan"[\s\S]*?氨氮[\s\S]*?0\.2<small> mg\/L[\s\S]*?范围 0\.1–0\.4/);
+  assert.match(html, /data-ai="no2"[\s\S]*?亚硝酸盐/);
+  assert.match(html, /不是探头实测/);
+  assert.doesNotMatch(html, /估算|演示数据|data-demo-reading|有毒氨|警戒线|建议/);
+  assert.ok(html.indexOf('data-live-ai') < html.indexOf('live-curves-sec'));
+  assert.equal((html.match(/<svg class="chart chart-time/g) || []).length, 4);
+});
+
+test('塘口页：AI 分析暂无、过期、缺省、转义', () => {
+  const page = change => { const raw = sampleIndex(now); change(raw.bases[0].ponds[0]); return livePondPage('yx-00', { status: 'ok', index: parseIndex(raw) }, curves, '24h', now); };
+  const noData = page(p => { p.analysis = { status: 'NO_DATA', items: p.analysis.items.map(({ key, label, unit }) => ({ key, label, unit })) }; });
+  assert.match(noData, /data-ai="tan"[\s\S]*?—[\s\S]*?暂无分析/); assert.doesNotMatch(noData, /data-ai-level/);
+  const stale = livePondPage('yx-00', feed, curves, '24h', now + 3_600_000);
+  assert.match(stale, /暂无分析/); assert.doesNotMatch(stale, /data-ai-level/);
+  assert.doesNotMatch(page(p => { delete p.analysis; }), /data-live-ai/);
+  assert.match(page(p => { p.analysis.items[0].label = '<b>氨氮</b>'; }), /&lt;b&gt;氨氮/);
+  assert.match(noData, /不是探头实测。数据恢复后自动更新。/);
+  const down = page(p => { for (const r of p.readings) if (r.value !== null) r.observed_at = '2026-11-26T03:00:00Z'; });
+  assert.match(down, /tag-warn">数据中断/); assert.match(down, /data-ai="tan"[\s\S]*?暂无分析/); assert.doesNotMatch(down, /data-ai-level/);
+  const mid = page(p => { p.analysis.level = 'MEDIUM'; }), high = page(p => { p.analysis.level = 'HIGH'; });
+  assert.match(mid, /tag tag-mid" data-ai-level="MEDIUM">风险 中/); assert.doesNotMatch(mid, /tag-demo/);
+  assert.match(high, /tag tag-warn" data-ai-level="HIGH">风险 高/);
 });

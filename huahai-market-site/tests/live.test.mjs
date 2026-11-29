@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { timeChart } from '../dist/assets/svg.js';
-import { parseIndex, parsePondFile, isPondCode, isBaseCode, findLivePond, findLiveBase, featuredPond, isFeedStale, readingState, ageText, stamp, valueText, liveRanges } from '../dist/assets/live.js';
+import { parseIndex, parsePondFile, isPondCode, isBaseCode, findLivePond, findLiveBase, featuredPond, isFeedStale, readingState, analysisFresh, ageText, stamp, valueText, liveRanges } from '../dist/assets/live.js';
 import { SAMPLE_NOW, sampleIndex, samplePond } from '../scripts/live-sample.mjs';
 const fixture = name => JSON.parse(readFileSync(new URL(`./fixtures/live-v1/${name}`, import.meta.url), 'utf8'));
 const clone = v => JSON.parse(JSON.stringify(v));
@@ -99,4 +99,32 @@ test('与取回脚本一致：末尾换行、非 ASCII 数字、不存在的日�
     mutate(r => { r.generated_at = '٢٠٢٦-11-26T06:35:00Z'; }), mutate(r => { r.generated_at = '2026-13-01T06:35:00Z'; })])
     assert.equal(parseIndex(raw), null);
   assert.equal(parseIndex(JSON.parse(JSON.stringify(sampleIndex(SAMPLE_NOW)).replace('6.82', '1' + '0'.repeat(400)))), null);
+});
+
+test('AI 分析：解析、缺省、坏数据、过期', () => {
+  const now = SAMPLE_NOW;
+  const sample = sampleIndex(now);
+  const pond = parseIndex(sample).bases[0].ponds[0];
+  assert.equal(pond.analysis.status, 'OK');
+  assert.deepEqual(pond.analysis.items.map(i => i.key), ['tan', 'no2']);
+  assert.equal(pond.analysis.items[0].value, '0.2');
+
+  const none = sampleIndex(now); delete none.bases[0].ponds[0].analysis;
+  assert.equal('analysis' in parseIndex(none).bases[0].ponds[0], false);
+
+  const noData = sampleIndex(now);
+  noData.bases[0].ponds[0].analysis = { status: 'NO_DATA', items: [{ key: 'tan', label: '氨氮', unit: 'mg/L' }] };
+  assert.equal(parseIndex(noData).bases[0].ponds[0].analysis.status, 'NO_DATA');
+
+  for (const breakIt of [a => { a.level = '低'; }, a => { a.items[0].value = 0.2; }, a => { a.items = []; }, a => { a.items[0].key = 'nh3'; }]) {
+    const bad = sampleIndex(now); breakIt(bad.bases[0].ponds[0].analysis);
+    assert.equal(parseIndex(bad), null);
+  }
+
+  const extra = sampleIndex(now); extra.bases[0].ponds[0].analysis.advice = '换水';
+  assert.equal('advice' in parseIndex(extra).bases[0].ponds[0].analysis, false);
+
+  assert.equal(analysisFresh(pond.analysis, now), true);
+  assert.equal(analysisFresh(pond.analysis, now + 1_800_000 + 1), false);
+  assert.equal(analysisFresh({ status: 'NO_DATA', items: [] }, now), false);
 });

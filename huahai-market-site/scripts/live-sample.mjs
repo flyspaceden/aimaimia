@@ -7,7 +7,7 @@ const READINGS = [
   { key: 'r1', label: '溶解氧 · 1 号探头', metric_name: '溶解氧', unit: 'mg/L', base: 6.82, amp: 0.9 },
   { key: 'r2', label: '水温 · 1 号探头', metric_name: '水温', unit: '℃', base: 24.3, amp: 1.2 },
   { key: 'r3', label: 'pH · 1 号探头', metric_name: 'pH', unit: '', base: 7.92, amp: 0.12 },
-  { key: 'r4', label: '氨氮 · 2 号探头', metric_name: '氨氮', unit: 'mg/L', base: 0.03, amp: 0.01 },
+  { key: 'r4', label: '电导率 · 2 号探头', metric_name: '电导率', unit: 'μS/cm', base: 8025, amp: 60 },
 ];
 const RANGES = { '24h': [288, 300_000], '7d': [168, 3_600_000], '30d': [180, 14_400_000] };
 
@@ -24,6 +24,13 @@ export function sampleIndex(now = Date.now()) {
           ...READINGS.map(r => ({ key: r.key, label: r.label, metric_name: r.metric_name, unit: r.unit, value: r.base, observed_at: iso(generated - 60_000) })),
           { key: 'r5', label: '盐度 · 2 号探头', metric_name: '盐度', unit: '‰', value: null, observed_at: null },
         ],
+        analysis: {
+          status: 'OK', analyzed_at: iso(generated - 120_000), level: 'LOW',
+          items: [
+            { key: 'tan', label: '氨氮', unit: 'mg/L', value: '0.2', low: '0.1', high: '0.4' },
+            { key: 'no2', label: '亚硝酸盐', unit: 'mg/L', value: '0.05', low: '0.01', high: '0.10' },
+          ],
+        },
       }],
     }],
   };

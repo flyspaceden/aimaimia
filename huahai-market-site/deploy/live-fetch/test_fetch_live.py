@@ -170,5 +170,63 @@ class FetchLiveTest(unittest.TestCase):
         self.assertEqual(len(hosts), 2)
 
 
+OK = {"status": "OK", "analyzed_at": "2026-11-27T07:00:00Z", "level": "LOW",
+      "items": [{"key": "tan", "label": "氨氮", "unit": "mg/L", "value": "0.2", "low": "0.1", "high": "0.4"},
+                {"key": "no2", "label": "亚硝酸盐", "unit": "mg/L", "value": "0.05", "low": "0.01", "high": "0.10"}]}
+NO_DATA = {"status": "NO_DATA", "items": [{"key": "tan", "label": "氨氮", "unit": "mg/L"},
+                                          {"key": "no2", "label": "亚硝酸盐", "unit": "mg/L"}]}
+
+
+def with_analysis(value):
+    data = copy.deepcopy(INDEX)
+    data["bases"][0]["ponds"][0]["analysis"] = value
+    return data
+
+
+class AnalysisTest(unittest.TestCase):
+    def test_accepts_with_and_without_analysis(self):
+        bare = copy.deepcopy(INDEX)
+        del bare["bases"][0]["ponds"][0]["analysis"]
+        cleaned = fetch_live.clean_index(bare)
+        self.assertIs(cleaned["schema"], 1)
+        self.assertNotIn("analysis", cleaned["bases"][0]["ponds"][0])
+        for value in (OK, NO_DATA):
+            cleaned = fetch_live.clean_index(with_analysis(value))
+            self.assertEqual(cleaned["bases"][0]["ponds"][0]["analysis"], value)
+
+    def test_rejects_bad_analysis(self):
+        def mutate(change, base=OK):
+            value = copy.deepcopy(base); change(value); return value  # noqa: E702
+        bad = [
+            mutate(lambda a: a.update(advice="换水")),
+            mutate(lambda a: a.pop("level")),
+            mutate(lambda a: a.update(level="低")),
+            mutate(lambda a: a.update(status="FINE")),
+            mutate(lambda a: a.update(analyzed_at="2026-11-27 07:00")),
+            mutate(lambda a: a["items"][0].update(value=0.2)),
+            mutate(lambda a: a["items"][0].update(value="0.2 mg/L")),
+            mutate(lambda a: a["items"][0].update(key="nh3")),
+            mutate(lambda a: a["items"][0].update(conclusion="x")),
+            mutate(lambda a: a["items"].append(dict(a["items"][0]))),
+            mutate(lambda a: a["items"][1].update(key="tan")),
+            mutate(lambda a: a.update(items=[])),
+            mutate(lambda a: a["items"][0].update(value="1"), base=NO_DATA),
+            mutate(lambda a: a.update(level="LOW"), base=NO_DATA),
+            "OK", None,
+        ]
+        for value in bad:
+            with self.assertRaises(ValueError, msg=repr(value)):
+                fetch_live.clean_index(with_analysis(value))
+
+    def test_other_extra_pond_key_still_rejected(self):
+        bare = copy.deepcopy(INDEX)
+        del bare["bases"][0]["ponds"][0]["analysis"]
+        for base in (bare, copy.deepcopy(INDEX)):
+            data = copy.deepcopy(base)
+            data["bases"][0]["ponds"][0]["manager"] = "张三"
+            with self.assertRaises(ValueError):
+                fetch_live.clean_index(data)
+
+
 if __name__ == "__main__":
     unittest.main()

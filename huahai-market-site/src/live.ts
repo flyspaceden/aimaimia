@@ -13,7 +13,12 @@ export const READING_STALE_MS = 1_800_000;
 export const FEED_STALE_MS = 900_000;
 
 export interface LiveReading { key: string; label: string; metric_name: string; unit: string; value: number | null; observed_at: string | null }
-export interface LivePond { code: string; name: string; area_value: number | null; area_unit: string; readings: LiveReading[] }
+export interface LiveAnalysisItem { key: 'tan' | 'no2'; label: string; unit: string; value?: string; low?: string; high?: string }
+/** AI 分析：物联网后端算好的氨氮、亚硝酸盐。value/low/high 是格式化好的文字，原样显示。 */
+export type LiveAnalysis =
+  | { status: 'NO_DATA'; items: LiveAnalysisItem[] }
+  | { status: 'OK'; analyzed_at: string; level: 'LOW' | 'MEDIUM' | 'HIGH'; items: LiveAnalysisItem[] };
+export interface LivePond { code: string; name: string; area_value: number | null; area_unit: string; readings: LiveReading[]; analysis?: LiveAnalysis }
 export interface LiveBase { code: string; name: string; province: string; city: string; district: string; address: string; lat: number | null; lng: number | null; ponds: LivePond[] }
 export interface LiveIndex { schema: 1; generated_at: string; company: { name: string }; bases: LiveBase[] }
 export interface LiveSeries { key: string; points: [number, number][] }
@@ -46,12 +51,29 @@ function reading(raw: unknown): LiveReading {
     unit: str(r.unit, 0, 12), value, observed_at: observed,
   };
 }
+const AMOUNT = /^[0-9]{1,3}(\.[0-9]{1,3})?$/;
+const amount = (v: unknown): string => (typeof v === 'string' && AMOUNT.test(v) ? v : fail());
+function analysis(raw: unknown): LiveAnalysis {
+  const a = obj(raw);
+  const ok = a.status === 'OK' ? true : a.status === 'NO_DATA' ? false : fail();
+  const items = arr(a.items, 1, 2).map((raw): LiveAnalysisItem => {
+    const it = obj(raw);
+    const head = { key: (it.key === 'tan' || it.key === 'no2' ? it.key : fail()) as 'tan' | 'no2', label: str(it.label, 1, 20), unit: str(it.unit, 0, 12) };
+    return ok ? { ...head, value: amount(it.value), low: amount(it.low), high: amount(it.high) } : head;
+  });
+  if (new Set(items.map(i => i.key)).size !== items.length) fail();
+  if (!ok) return { status: 'NO_DATA', items };
+  const level = a.level === 'LOW' || a.level === 'MEDIUM' || a.level === 'HIGH' ? a.level : fail();
+  return { status: 'OK', analyzed_at: time(a.analyzed_at), level, items };
+}
 function pond(raw: unknown): LivePond {
   const p = obj(raw);
   const readings = arr(p.readings, 0, 24).map(reading);
   if (new Set(readings.map(r => r.key)).size !== readings.length) fail();
   const area = p.area_value === null ? null : finite(p.area_value) > 0 ? p.area_value as number : fail();
-  return { code: code(p.code, isPondCode), name: str(p.name, 1, 60), area_value: area, area_unit: str(p.area_unit, 0, 10), readings };
+  const out: LivePond = { code: code(p.code, isPondCode), name: str(p.name, 1, 60), area_value: area, area_unit: str(p.area_unit, 0, 10), readings };
+  if ('analysis' in p) out.analysis = analysis(p.analysis);
+  return out;
 }
 function base(raw: unknown): LiveBase {
   const b = obj(raw);
@@ -122,6 +144,10 @@ export function readingState(r: LiveReading, now: number): 'none' | 'stale' | 'f
   if (r.value === null || r.observed_at === null) return 'none';
   return now - Date.parse(r.observed_at) > READING_STALE_MS ? 'stale' : 'fresh';
 }
+
+/** AI 分析是否可显示：OK 且分析时间不超过 READING_STALE_MS（差值为负按新鲜算）。 */
+export const analysisFresh = (a: LiveAnalysis, now: number) =>
+  a.status === 'OK' && now - Date.parse(a.analyzed_at) <= READING_STALE_MS;
 
 /** 塘口是否算“数据中断”：整份过期，或没有任何一项读数是新鲜的（探头都停了）。 */
 export const isPondStale = (index: LiveIndex, pond: LivePond, now: number) =>
