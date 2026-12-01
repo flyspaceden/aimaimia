@@ -57,7 +57,7 @@ test('literal-only web changes are web-ui; everything else stays full', () => {
   assert.equal(classifyReleaseScope({ files: ['huahai-corporate-site/about.html'], webSafe: true }).mode, 'web-ui');
   assert.equal(classifyReleaseScope({ files: ['website/src/styles/index.css'], hasAddition: true }).mode, 'full');
   // CSS 引入外部资源不算 L0；以 ++ 开头的内容行也必须被检查
-  for (const line of ['+.a{background:url(https://evil/x.png)}', '+@import "https://evil/x.css";', '++@import "x.css";', '+.a{behavior:url(x.htc)}']) {
+  for (const line of ['+.a{background:u\\72l(https://evil/x.png)}', '+.a{background:image-set("https://evil/x.png" 1x)}', '+@\\69mport "https://evil/x.css";', '+@font-face{src: local(x)}', '+.a{background:url(https://evil/x.png)}', '+@import "https://evil/x.css";', '++@import "x.css";', '+.a{behavior:url(x.htc)}']) {
     assert.equal(classifyReleaseScope({ files: ['website/src/styles/index.css'], webPatch: line }).mode, 'full', line);
   }
   assert.equal(classifyReleaseScope({ files: ['website/src/styles/index.css'], webPatch: '-.a{color:#333}\n+.a{color:#2E7D32}' }).mode, 'web-ui');
@@ -114,6 +114,9 @@ test('web literal analyzer accepts visible copy and style values only', () => {
     ['const o=[{label:"已审核",value:1}]; if(x.label==="已审核"){go()}', 'const o=[{label:"已通过",value:1}]; if(x.label==="已审核"){go()}'],
     ['function P(){return <meta content="首页 介绍"/>}', 'function P(){return <meta content="0; url=https://evil"/>}'],
     ['function P(){return <script>a()</script>}', 'function P(){return <script>b()</script>}'],
+    ['function P(){return <style>{".a{color:red} 文字"}</style>}', 'function P(){return <style>{".a{color:blue} 文字"}</style>}'],
+    ['function P(){return <style>{`.a{color:${c}} 文字`}</style>}', 'function P(){return <style>{`.b{color:${c}} 文字`}</style>}'],
+    ['function P(){return <div>{"提示 文字"}</div>}', 'function P(){return <div>{"提示 \\u003cimg\\u003e"}</div>}'],
     ['function P(){return <div title="提示 文字"/>}', 'function P(){return <div title="<img src=x onerror=1>"/>}'],
   ];
   for (const [before, after] of bypass) assert.equal(webLiteralOnly(before, after), false, after);
@@ -125,9 +128,11 @@ test('web literal analyzer accepts visible copy and style values only', () => {
 test('HTML comparator allows text between identical tags only', () => {
   const page = '<html><head><title>华海</title><script>a()</script></head><body><h1>欢迎</h1><p class="x">介绍文字</p></body></html>';
   assert.equal(htmlTextOnly(page, page.replace('欢迎', '欢迎光临')), true);
+  const tricky = '<script>var s="</style>";a()</script><p>文字</p>';
+  assert.equal(htmlTextOnly(tricky, tricky.replace('a()', 'b()')), false);
   for (const after of [
     page, page.replace('<h1>', '<h1 onclick="x()">'), page.replace('a()', 'b()'), page.replace('</body>', '<script src="https://evil/x.js"></script></body>'),
-    page.replace('介绍文字', 'java&#115;cript:x'), page.replace('<p class="x">', '<base href="https://evil/">'), page.replace('欢迎', '<iframe>'),
+    page.replace('介绍文字', 'java&#115;cript:x'), page.replace('a()', 'a("</style>")').replace('<h1>欢迎', '<h1>欢迎'), page.replace('<p class="x">', '<base href="https://evil/">'), page.replace('欢迎', '<iframe>'),
   ]) assert.equal(htmlTextOnly(page, after), false, after);
 });
 

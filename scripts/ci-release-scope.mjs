@@ -51,7 +51,7 @@ export function classifyReleaseScope({ files = [], patch = '', syntaxSafe = fals
     if (webFiles.some((name) => webCode(name) || name.endsWith('.html')) && !webSafe) return full('web change is not literal-only');
     // CSS 不允许引入外部资源或脚本表达式；只排除 diff 文件头，不能漏掉以 ++ 开头的内容行
     const webChanged = webPatch.split('\n').filter((line) => /^[+-]/.test(line) && !/^(?:\+\+\+|---) /.test(line));
-    if (webChanged.some((line) => /url\s*\(|@import|expression\s*\(|javascript:|behavior\s*:|-moz-binding|<\/?style|<script/i.test(line))) return full('web style change loads external resources');
+    if (webChanged.some((line) => /\\|url\s*\(|image-set|@import|@use|@forward|@plugin|\bsrc\s*:|expression\s*\(|javascript:|behavior\s*:|-moz-binding|<\/?style|<script/i.test(line))) return full('web style change loads external resources or uses escapes');
     return { mode: 'web-ui', uiOnly: false, ...clients, web: true, sites: [...new Set(webFiles.map(webSite))].sort(), reason: 'web copy, style or image only' };
   }
   if (!files.some(displayFile) || !files.every((name) => displayFile(name) || companionDocs.has(name))) return full('outside simple frontend scope');

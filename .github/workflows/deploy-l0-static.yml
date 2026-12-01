@@ -145,6 +145,19 @@ jobs:
           mkdir -p ~/.ssh
           ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
 
+      # 构建要几分钟，上传前紧挨着再查一次人工发布，缩小两个流程同时写同一目录的窗口。
+      - name: Re-check manual production release before upload
+        if: env.SKIP_DEPLOY != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-release.yml --branch main --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" != "0" ]; then
+            echo "manual production release started during build; L0 auto deploy refused" >&2
+            exit 1
+          fi
+
       # 先打快照，上传后校验 release-sha 与资源哈希；任一步失败自动还原快照。
       - name: Deploy with rollback snapshot
         if: env.SKIP_DEPLOY != 'true'

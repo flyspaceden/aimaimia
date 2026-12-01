@@ -27,7 +27,7 @@ function nameOf(ts, name) {
 }
 
 // 改动后含 HTML 标记、网址、脚本协议的字符串一律不算文案（防止借“改字”注入内容）
-const DANGEROUS_TEXT = /[<>]|https?:|\/\/|url\s*[(=]|javascript:|data:|@import|expression\(|&#/i;
+const DANGEROUS_TEXT = /[<>\\]|https?:|\/\/|url\s*[(=]|image-set|javascript:|data:|@import|@use|@forward|expression\(|&#/i;
 
 // 样式值：必须是 style={{ 属性: 值 }}（可嵌套对象）里某个属性的直接取值，不能在条件、计算或调用里
 function insideStyleObject(ts, node) {
@@ -64,7 +64,10 @@ function isNoticeArgument(ts, node) {
 // {cond ? '有货' : '缺货'} / {name || '未命名'} 这类直接渲染的表达式
 function isJsxDisplayExpression(ts, node) {
   for (let cur = node.parent; cur; cur = cur.parent) {
-    if (ts.isJsxExpression(cur)) return Boolean(cur.parent && (ts.isJsxElement(cur.parent) || ts.isJsxFragment(cur.parent)));
+    if (ts.isJsxExpression(cur)) {
+      if (cur.parent && ts.isJsxElement(cur.parent) && /^(?:style|script)$/i.test(cur.parent.openingElement.tagName.getText())) return false;
+      return Boolean(cur.parent && (ts.isJsxElement(cur.parent) || ts.isJsxFragment(cur.parent)));
+    }
     if (ts.isConditionalExpression(cur)) {
       if (cur.condition.pos <= node.pos && node.end <= cur.condition.end) return false;
       continue;
@@ -183,16 +186,19 @@ export function htmlTextOnly(before, after) {
   const split = (html) => html.split(/(<[^>]*>)/);
   const a = split(before), b = split(after);
   if (a.length !== b.length) return false;
-  let changed = false, inCode = false;
+  let changed = false, inCode = '';
   for (let i = 0; i < a.length; i += 1) {
     if (i % 2 === 1) {
       if (a[i] !== b[i]) return false;
-      if (/^<\s*(script|style)\b/i.test(a[i])) inCode = true;
-      if (/^<\s*\/\s*(script|style)\b/i.test(a[i])) inCode = false;
+      const open = a[i].match(/^<\s*(script|style)\b/i);
+      const close = a[i].match(/^<\s*\/\s*(script|style)\b/i);
+      // 只有与打开标签同名的关闭标签才结束代码段（防止 <script> 里的 "</style>" 字符串提前结束）
+      if (!inCode && open) inCode = open[1].toLowerCase();
+      else if (inCode && close && close[1].toLowerCase() === inCode) inCode = '';
       continue;
     }
     if (a[i] === b[i]) continue;
-    if (inCode || /[<>]|https?:|javascript:|&#|url\s*\(/i.test(a[i] + b[i])) return false;
+    if (inCode || /[<>\\]|https?:|javascript:|&#|url\s*\(/i.test(a[i] + b[i])) return false;
     changed = true;
   }
   return changed;

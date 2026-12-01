@@ -13,7 +13,8 @@ test('automatic L0 deployment is static-only and main-only', () => {
   assert.match(wf, /name: production-auto/);
   // 独立锁，避免与人工发布互相取消排队；改为部署前检查人工发布是否在运行
   assert.match(wf, /group: deploy-l0-static-production\n\s+cancel-in-progress: false/);
-  assert.match(wf, /--workflow deploy-release\.yml --branch main/);
+  assert.equal((wf.match(/--workflow deploy-release\.yml --branch main/g) || []).length, 2, 'check before build and again right before upload');
+  assert.ok(wf.lastIndexOf('--workflow deploy-release.yml') < wf.indexOf('scripts/deploy-static-with-rollback.sh'));
   // 线上版本到本次提交之间必须全是 L0，且发生在构建/部署之前
   const range = wf.indexOf('node scripts/verify-l0-deploy-range.mjs');
   assert.ok(range > 0 && range < wf.indexOf('npm ci'), 'live-range check must run before build');
@@ -30,6 +31,7 @@ test('automatic L0 deployment is static-only and main-only', () => {
 
 test('manual production release workflow keeps main dispatch-only', () => {
   const wf = read('.github/workflows/deploy-release.yml');
+  assert.match(wf, /--workflow deploy-l0-static\.yml --branch main/);
   assert.match(wf, /branches: \[staging-next\]/);
   assert.doesNotMatch(wf, /branches: \[main/);
 });
