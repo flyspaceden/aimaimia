@@ -6,6 +6,10 @@
 
 @AGENTS.md
 
+本地 `/code-review` 只读 CLAUDE.md、不读 REVIEW.md，因此在此导入审查要点：
+
+@REVIEW.md
+
 ## Claude 专用事项
 
 - 每个任务第一步按 `AGENTS.md` 第 0 节和 `docs/operations/release-tiers.md` 判档（L0/L1/L2），流程轻重随档位；审查要点见根目录 `REVIEW.md`。
