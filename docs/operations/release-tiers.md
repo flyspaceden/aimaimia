@@ -26,7 +26,7 @@
 - **客户端原生与运行时**：`app.json`、`eas.json`、`plugins/`、`package.json` / 锁文件、`miniapp/project.config.json`、小程序 `app.config`、权限与隐私授权配置
 - **法律文本**：`src/content/legal/`、网站法律页
 
-> 自动判定以 CI 的 `scripts/ci-release-scope.mjs` 为初筛；机器判为 L0 但审查者发现风险时，按高档处理。机器规则改造前，CI 仍按其现有快线范围判定，本文的人工判档同时生效。
+> 自动判定以 CI 的 `scripts/ci-release-scope.mjs` 为初筛；机器判为 L0 但审查者发现风险时，按高档处理。CI 已按档位分流（2026-12-01 起）：只改文档走 `docs` 模式、L0 网页走 `web-ui` 模式只构建受影响站点，其余走完整检查。
 
 ## 二、每档走什么
 
@@ -56,7 +56,8 @@
 
 - 部署前保留静态快照，可一键回退（`scripts/deploy-static-with-rollback.sh` 的现有机制）；没有快照能力的站点（当前华海主站）先补快照再纳入。
 - 部署后自动检查首页可访问，失败自动回退并报告。
-- **状态：待 CI 改造上线后生效。** 在此之前，L0 网页改动合并后仍按原方式手动触发并批准。
+- **状态：已生效（2026-12-01，PR #63）。** 由 `.github/workflows/deploy-l0-static.yml` 执行，只部署 `website`、`admin`、`seller`、`huahai-market-site` 四个站点；华海主站无快照，仍手动发布。
+- 自动上线前要求“线上版本 → 本次提交”之间全是 L0 网页改动、线上后端与本次提交一致、人工发布未在运行；任一不满足即拒绝，改走 `deploy-release.yml` 手动发布。各站点人工发布一次、线上版本追平 main 后，后续 L0 改动才会被自动上线。
 
 App OTA、App 打包、小程序上传/提审/发布不在自动范围内，仍需用户明确授权；L0 只决定“攒批”而不是“自动发”。
 
