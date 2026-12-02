@@ -22,6 +22,8 @@ jobs:
     outputs:
       app: ${{ steps.scope.outputs.app }}
       miniapp: ${{ steps.scope.outputs.miniapp }}
+      web: ${{ steps.scope.outputs.web }}
+      web_sites: ${{ steps.scope.outputs.web_sites }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -30,7 +32,7 @@ jobs:
         with:
           node-version: 20
       - name: Verify scope and gate regression
-        run: node --test scripts/__tests__/ci-release-scope.test.mjs
+        run: node --test scripts/__tests__/ci-release-scope.test.mjs scripts/__tests__/ci-web-tiers.test.mjs
       - name: Select affected frontends
         id: scope
         env:
@@ -100,9 +102,39 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # L0 网页（只改文案/样式/图片）跳过完整 E2E，因此必须在这里构建受影响的站点。
+  web-checks:
+    needs: scope
+    if: needs.scope.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        site: ${{ fromJSON(needs.scope.outputs.web_sites) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Build and test affected site
+        env:
+          SITE: ${{ matrix.site }}
+        run: |
+          set -euo pipefail
+          case "$SITE" in
+            admin|seller) cd "$SITE" && npm ci --no-audit --no-fund && npm test && npm run build ;;
+            website) cd website && npm ci --no-audit --no-fund && npm run build ;;
+            market) cd huahai-market-site && npm ci --ignore-scripts --no-audit --no-fund && npm test ;;
+            corporate)
+              node --test scripts/__tests__/huahai-i18n.test.mjs scripts/__tests__/huahai-digital-human-publication.test.mjs
+              node scripts/prepare-huahai-release.mjs ;;
+            *) echo "unknown web site: $SITE" >&2; exit 1 ;;
+          esac
+
   # main 继续要求唯一的 checks；受影响端必须成功，未受影响端必须明确 skipped。
   checks:
-    needs: [scope, app-checks, miniapp-checks]
+    needs: [scope, app-checks, miniapp-checks, web-checks]
     if: always()
     runs-on: ubuntu-latest
     steps:
@@ -117,4 +149,6 @@ jobs:
           CI_MINIAPP_REQUIRED: ${{ needs.scope.outputs.miniapp }}
           CI_APP_RESULT: ${{ needs.app-checks.result }}
           CI_MINIAPP_RESULT: ${{ needs.miniapp-checks.result }}
+          CI_WEB_REQUIRED: ${{ needs.scope.outputs.web }}
+          CI_WEB_RESULT: ${{ needs.web-checks.result }}
         run: node scripts/ci-release-scope.mjs --assert-frontend-result

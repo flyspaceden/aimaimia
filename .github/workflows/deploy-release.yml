@@ -490,6 +490,19 @@ jobs:
     environment:
       name: ${{ needs.detect-changes.outputs.env_name }}
     steps:
+      # 与 deploy-l0-static.yml 对称：L0 自动上线正在写生产静态目录时，批准后的人工发布先停下重试。
+      # 只在明确查到运行中的 L0 时阻止；查询本身失败只告警，不挡人工发布。
+      - name: Refuse while an automatic L0 static deployment is running
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -uo pipefail
+          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-l0-static.yml --branch main --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length' 2>/dev/null) || { echo "::warning::cannot query L0 auto deployments"; exit 0; }
+          if [ "$active" != "0" ]; then
+            echo "automatic L0 static deployment in progress ($active); rerun this release after it finishes" >&2
+            exit 1
+          fi
       - name: Record approved release candidate
         run: |
           echo "release_sha=${{ github.sha }}"
