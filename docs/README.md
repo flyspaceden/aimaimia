@@ -18,6 +18,23 @@
 - 新增正式文档时登记路径、用途、适用范围和替代关系；临时日志、截图和中间产物不必登记。不要把完整目录重新复制到 AGENTS.md。
 - 凭据和实际部署记录分别维护在本地忽略文件 `docs/operations/密码本.md`、`docs/operations/阿里云部署.md`；提交前核实忽略状态，其他文档仅用占位符。
 
+## 改动分档与审查入口（2026-12-01）
+
+- `docs/operations/release-tiers.md` — 改动分档 L0/L1/L2：判档标准、高风险清单、各档的复述/审查/CI/合并/上线要求、L0 网页自动上线条件与回滚，**改动流程轻重权威来源**；分支与候选完整流程仍以 `branch-strategy.md` 为准。
+- `REVIEW.md`（仓库根目录）— 给 AI 和人工审查者的报告格式与项目重点风险（资金、订单库存、认证隔离、数据库变更、Web 后台、文档一致性、凭据）。
+- `.github/pull_request_template.md` — PR 必填：改了什么、档位、怎么测的、风险、怎么回滚。
+- `docs/architecture/key-decisions.md` — 原 `CLAUDE.md` 的关键架构决策表、技术栈、项目结构与代码约定原样迁出；与 `AGENTS.md` 冲突时以 `AGENTS.md` 为准。
+
+### 原仅登记在 CLAUDE.md 的文档（2026-12-01 补登）
+
+- `docs/issues/app-test1.md` — 普通用户树 + 分润系统自动化测试计划（Phase A 算法单元 13 case + Phase B 分润集成 20 case + Phase C E2E backlog，**普通树/分润自动化测试权威来源，覆盖今天踩过的 3 个 bug 防回归**）
+- `docs/operations/上线当天-runbook.md` — （其中“推 main 自动部署前端”等步骤已过期，发布以 `branch-strategy.md` 与 `deploy-release.yml` 为准）上线当天逐行执行 checklist（7 阶段：出发前确认 / 推 main 前端部署 / 服务器首次初始化 / **环境·Key 正确性自检（带不泄密的校验命令：三套 JWT 互异、DATA_ENCRYPTION_KEY≠JWT、ALIPAY 证书 md5+私钥配对、绝不留 ALIPAY_PUBLIC_KEY、SF_ENV=PROD+模板后缀、OSS bucket 等）** / 数据 bootstrap 自检（cost 非空）/ 第三方回调连通 / **真金 canary（¥1 支付退款 + ¥10 提现 + 顺丰单）** / 收尾改密监控 + 回滚速查，**首次上线执行权威来源，与 staging-to-production.md 配套**）
+- `docs/superpowers/plans/2026-05-15-invoice-auto-issue.md` — 发票自动开票实施计划（Schema 加 failedAttempts/lastAutoIssueAttemptAt、INVOICE_AUTO_ISSUE 开关、买家 requestInvoice fire-and-forget 触发、SYSTEM operatorType、cron 每 10 分钟重试、上限耗尽强翻 FAILED、管理端失败次数显示、买家 App 文案 + refetch，**发票自动开票权威来源**）
+- `docs/superpowers/plans/2026-06-06-vip-home-referral-promo.md` — VIP 首页礼包推荐展示实施计划（6 任务 27 步：文案纯函数+单测 / 跑马灯 mode prop / 首页放开显示 / 礼包页浏览模式 / 全量验证 / 文档同步，**2026-06-06 代码全部完成，待真机验收+OTA**）
+- `docs/superpowers/specs/2026-05-10-wechat-pay-integration-design.md` — 微信支付集成设计方案（原 v1.1+ 设计，复用售后链路收口已完成的 PaymentChannel 抽象；当前实施状态以后续 `2026-05-23-wechat-pay-integration.md` 为准，**多通道支付扩展权威来源**）
+- `docs/superpowers/specs/2026-05-26-account-deletion-design.md` — 账号注销设计方案（**SUPERSEDED，2026-06-04 被即时注销版替代，仅历史留档**：原 30 天冷静期 + cron 执行 + 可撤销方案）
+- `docs/superpowers/specs/2026-06-05-vip-home-referral-promo-design.md` — VIP 首页礼包推荐展示设计方案（方案 B 轻改版：礼包跑马灯对 VIP 恢复显示并换「好友开通可得」语境 + `/vip/gifts` 解除 VIP 拦截改浏览模式 + 购买链路物理隔离，纯前端 3 文件，**VIP 首页推荐展示权威来源**；配套视觉稿 `2026-06-05-vip-home-referral-mockup.html`）
+
 ## 原本地 staging 与 main 的差异（2026-09-12 核查）
 
 - 原本地 staging 的 `operations/branch-strategy.md` 和 `operations/github操作.md` 仍含 staging 开发、整体合并及自动生产部署的旧叙述，与根 AGENTS.md 冲突。根文件的 main 基线、候选隔离及授权门禁继续生效；执行发布前核对目标 checkout 的 workflow 和远端配置。
