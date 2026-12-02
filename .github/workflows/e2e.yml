@@ -37,7 +37,7 @@ jobs:
         with:
           node-version: 20
       - name: Verify release scope classifier
-        run: node --test scripts/__tests__/ci-release-scope.test.mjs
+        run: node --test scripts/__tests__/ci-release-scope.test.mjs scripts/__tests__/ci-web-tiers.test.mjs scripts/__tests__/deploy-l0-static-safety.test.mjs scripts/__tests__/verify-l0-deploy-range.test.mjs
       - name: Select relevant validation
         id: scope
         env:

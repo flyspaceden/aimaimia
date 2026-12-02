@@ -23,6 +23,10 @@ on:
 jobs:
   backfill:
     runs-on: ubuntu-latest
+    # 写库任务必须经过对应 environment：production 需要仓库所有者批准且只允许 main，
+    # staging 只允许 staging-next；不再仅靠“手动停用”挡住生产写库。
+    environment:
+      name: ${{ github.event.inputs.environment }}
     steps:
       - name: Setup SSH agent
         uses: webfactory/ssh-agent@v0.9.0

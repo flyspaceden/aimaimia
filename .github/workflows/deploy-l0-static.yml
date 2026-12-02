@@ -1,0 +1,168 @@
+name: Deploy L0 Static Sites
+
+# L0 网页改动（只改文案/样式/图片，见 docs/operations/release-tiers.md）合入 main 后自动上线。
+# 本流程只能部署静态站点：没有后端、数据库、migration、PM2 或华海官网任务。
+# 判定失败、范围不是 web-ui、或含任何非 L0 文件时什么都不做，仍需通过 deploy-release.yml 手动发布。
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'website/**'
+      - 'admin/**'
+      - 'seller/**'
+      - 'huahai-market-site/**'
+
+permissions:
+  contents: read
+  actions: read
+
+# 独立的锁：GitHub 同一并发组只保留一个排队运行，与人工发布共用会互相取消排队中的发布。
+# 与 deploy-release.yml 的互斥改为部署前检查“人工生产发布是否在运行”。
+concurrency:
+  group: deploy-l0-static-production
+  cancel-in-progress: false
+
+jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      mode: ${{ steps.scope.outputs.mode }}
+      auto_deploy_sites: ${{ steps.scope.outputs.auto_deploy_sites }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Verify tier classifier
+        run: node --test scripts/__tests__/ci-release-scope.test.mjs scripts/__tests__/ci-web-tiers.test.mjs scripts/__tests__/verify-l0-deploy-range.test.mjs
+      - name: Classify pushed range
+        id: scope
+        env:
+          CI_SCOPE_BASE: ${{ github.event.before }}
+          CI_SCOPE_HEAD: ${{ github.sha }}
+          CI_SCOPE_EVENT: push
+        run: node scripts/ci-release-scope.mjs
+
+  deploy:
+    needs: scope
+    if: needs.scope.outputs.mode == 'web-ui' && needs.scope.outputs.auto_deploy_sites != '[]'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # 独立 environment：只允许 main，不设审批人；在 GitHub 部署记录中与人工批准的 production 分开显示。
+    environment:
+      name: production-auto
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        site: ${{ fromJSON(needs.scope.outputs.auto_deploy_sites) }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Resolve production static target
+        env:
+          SITE: ${{ matrix.site }}
+        run: |
+          set -euo pipefail
+          case "$SITE" in
+            website) dir=website; source=website/dist; target=/www/wwwroot/website/; static=website; health=https://app.ai-maimai.com; backend=true ;;
+            admin) dir=admin; source=admin/dist; target=/www/wwwroot/admin/; static=admin; health=https://admin.ai-maimai.com; backend=true ;;
+            seller) dir=seller; source=seller/dist; target=/www/wwwroot/seller/; static=seller; health=https://seller.ai-maimai.com; backend=true ;;
+            market) dir=huahai-market-site; source=huahai-market-site/dist; target=/www/wwwroot/market.huahainongke.com/; static=huahai-market; health=https://market.huahainongke.com; backend=false ;;
+            *) echo "site not allowed for automatic deployment: $SITE" >&2; exit 1 ;;
+          esac
+          {
+            echo "SITE_DIR=$dir"
+            echo "STATIC_SOURCE=$source"
+            echo "STATIC_TARGET=$target"
+            echo "STATIC_SITE=$static"
+            echo "STATIC_HEALTH_URL=$health"
+            echo "NEEDS_BACKEND_CHECK=$backend"
+          } >> "$GITHUB_ENV"
+
+      # 人工生产发布（含等待审批）进行中时不自动上线，避免两个流程同时写生产静态目录。
+      - name: Refuse while a manual production release is running
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-release.yml --branch main --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" != "0" ]; then
+            echo "manual production release in progress ($active); L0 auto deploy refused, release this change manually" >&2
+            exit 1
+          fi
+
+      # 线上版本到本次提交之间必须全是 L0 网页改动；main 上若有已合并未发布的非 L0 改动，拒绝自动上线。
+      - name: Require only L0 changes since the live version
+        env:
+          SITE: ${{ matrix.site }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: node scripts/verify-l0-deploy-range.mjs
+
+      # 页面只改文案时，线上后端代码必须与本次 main 的 backend/ 完全相同，否则说明有未发布的后端改动，停止自动上线。
+      - name: Require production backend matching this commit
+        if: env.SKIP_DEPLOY != 'true' && env.NEEDS_BACKEND_CHECK == 'true'
+        env:
+          READY_URL: https://api.ai-maimai.com/api/v1/health/ready
+          EXPECTED_SHA: ${{ github.sha }}
+          ALLOW_BACKEND_TREE_EQUIVALENT: 'true'
+        run: node scripts/verify-deployed-release-sha.mjs
+
+      - name: Build site
+        if: env.SKIP_DEPLOY != 'true'
+        env:
+          VITE_API_BASE_URL: https://api.ai-maimai.com/api/v1
+          VITE_WS_BASE_URL: https://api.ai-maimai.com
+          VITE_APP_ENV: production
+          SITE: ${{ matrix.site }}
+        run: |
+          set -euo pipefail
+          cd "$SITE_DIR"
+          case "$SITE" in
+            admin|seller) npm ci --no-audit --no-fund && npm test && npm run build ;;
+            website) npm ci --no-audit --no-fund && npm run build ;;
+            market) npm ci --ignore-scripts --no-audit --no-fund && npm test ;;
+          esac
+
+      - name: Setup SSH agent
+        if: env.SKIP_DEPLOY != 'true'
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.SERVER_SSH_KEY }}
+
+      - name: Add server to known_hosts
+        if: env.SKIP_DEPLOY != 'true'
+        run: |
+          mkdir -p ~/.ssh
+          ssh-keyscan -H ${{ secrets.SERVER_HOST }} >> ~/.ssh/known_hosts 2>/dev/null
+
+      # 构建要几分钟，上传前紧挨着再查一次人工发布，缩小两个流程同时写同一目录的窗口。
+      - name: Re-check manual production release before upload
+        if: env.SKIP_DEPLOY != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          active=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow deploy-release.yml --branch main --limit 20 --json status --jq '[.[] | select(.status != "completed")] | length')
+          if [ "$active" != "0" ]; then
+            echo "manual production release started during build; L0 auto deploy refused" >&2
+            exit 1
+          fi
+
+      # 先打快照，上传后校验 release-sha 与资源哈希；任一步失败自动还原快照。
+      - name: Deploy with rollback snapshot
+        if: env.SKIP_DEPLOY != 'true'
+        env:
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          RELEASE_SHA: ${{ github.sha }}
+        run: scripts/deploy-static-with-rollback.sh
