@@ -1,0 +1,41 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "admin-test",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd admin && VITE_DEV_API_PROXY=https://test-api.ai-maimai.com npx vite --port 5173 --strictPort"],
+      "port": 5173
+    },
+    {
+      "name": "seller-test",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd seller && VITE_DEV_API_PROXY=https://test-api.ai-maimai.com npx vite --port 5174 --strictPort"],
+      "port": 5174
+    },
+    {
+      "name": "website",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd website && npx vite --port 5175 --strictPort"],
+      "port": 5175
+    },
+    {
+      "name": "app-web-mock",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "EXPO_PUBLIC_USE_MOCK=true npx expo start --web --port 8081"],
+      "port": 8081
+    },
+    {
+      "name": "market",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "cd huahai-market-site && npm run build && PORT=4319 node scripts/preview.mjs"],
+      "port": 4319
+    },
+    {
+      "name": "corporate",
+      "runtimeExecutable": "sh",
+      "runtimeArgs": ["-c", "node scripts/prepare-huahai-release.mjs && python3 -m http.server 4320 --bind 127.0.0.1 --directory huahai-corporate-site/digital-human/build/public-site"],
+      "port": 4320
+    }
+  ]
+}
