@@ -1,0 +1,28 @@
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Edit|Write|NotebookEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\"; [ ! -f \"$f\" ] || sh \"$f\" guard.mjs",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "f=\"$CLAUDE_PROJECT_DIR/.claude/hooks/run.sh\"; [ ! -f \"$f\" ] || sh \"$f\" stop-check.mjs",
+            "timeout": 600,
+            "statusMessage": "自动检查改动…"
+          }
+        ]
+      }
+    ]
+  }
+}

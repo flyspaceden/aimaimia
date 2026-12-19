@@ -22,7 +22,7 @@
 - **身份、权限与隐私**：买家/管理/卖家认证、JWT、Guard、权限码与角色（roles）、审计日志（audit）、账号注销、推荐码与推荐关系、买家编号（buyer-alias）、隐私脱敏（`backend/src/common/security/`）、虚拟号与风控（virtual-call、risk-control）、商户 `companyId` 隔离、商户入驻（merchant-application）、验证码、文件上传、客服 Socket 鉴权
 - **外部回调与定时任务**：支付/物流/微信平台回调与 webhook（含 wechat-mini-program-platform）、cron 重试与过期任务
 - **数据**：`backend/prisma/schema.prisma`、`backend/prisma/migrations/`、seed/bootstrap、任何回填或批量改数据脚本
-- **发布、基础设施与流程规则**：`.github/` 下所有文件、`scripts/deploy-*`、`scripts/ci-*`、`scripts/sync-*`、`scripts/prepare-*`、环境变量与证书、nginx/PM2 相关；以及流程规则文件 `AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`docs/operations/release-tiers.md`、`docs/operations/branch-strategy.md`（改规则本身不能免审自动合并）
+- **发布、基础设施与流程规则**：`.github/` 下所有文件、`scripts/deploy-*`、`scripts/ci-*`、`scripts/sync-*`、`scripts/prepare-*`、环境变量与证书、nginx/PM2 相关；以及流程规则文件 `AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`docs/operations/release-tiers.md`、`docs/operations/branch-strategy.md`、Agent 钩子与项目设置 `.claude/settings.json`、`.claude/hooks/`（改规则本身不能免审自动合并）
 - **客户端原生与运行时**：`app.json`、`eas.json`、`plugins/`、`package.json` / 锁文件、`miniapp/project.config.json`、小程序 `app.config`、权限与隐私授权配置
 - **法律文本**：`src/content/legal/`、网站法律页
 
