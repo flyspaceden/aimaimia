@@ -35,4 +35,4 @@ App/小程序简单前端快线见 `docs/operations/frontend-fast-pr.md`：一�
 
 - 枚举值三端一致（Schema 枚举 ↔ 前端 constants ↔ 后端 DTO）
 - 新增 API 端点在对应前端 Repo 中有调用方法
-- 文档（plan.md / docs/architecture/data-system.md / docs/issues/tofix-safe.md 等）与代码实际状态同步
+- 文档（plan.md / docs/architecture/data-system.md 等）与代码实际状态同步
