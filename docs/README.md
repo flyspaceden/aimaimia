@@ -23,6 +23,7 @@
 - `docs/operations/release-tiers.md` — 改动分档 L0/L1/L2：判档标准、高风险清单、各档的复述/审查/CI/合并/上线要求、L0 网页自动上线条件与回滚，**改动流程轻重权威来源**；分支与候选完整流程仍以 `branch-strategy.md` 为准。
 - `REVIEW.md`（仓库根目录）— 给 AI 和人工审查者的报告格式与项目重点风险（资金、订单库存、认证隔离、数据库变更、Web 后台、文档一致性、凭据）。
 - `.github/pull_request_template.md` — PR 必填：改了什么、档位、怎么测的、风险、怎么回滚。
+- `.claude/skills/release/SKILL.md` — 发布技能（Claude 与 Codex 共用）：推送、上测试、生产发布、App OTA/打包、小程序上传前的核对步骤与报告格式；2026-12-19 从 AGENTS.md 第 4 节移出操作细节，权威流程仍是 `branch-strategy.md` 与 `deploy-release.yml`。
 - `docs/architecture/key-decisions.md` — 原 `CLAUDE.md` 的关键架构决策表、技术栈、项目结构与代码约定原样迁出；与 `AGENTS.md` 冲突时以 `AGENTS.md` 为准。
 
 ### 原仅登记在 CLAUDE.md 的文档（2026-12-01 补登）
@@ -98,7 +99,7 @@
 - `docs/features/智能客服.md` — 智能客服系统完整文档（三层路由、8个数据模型、Socket.IO事件清单、买家App+管理后台用户流程、跨系统数据流、bug修复历史、144个测试用例、待优化项、配置项与上线检查清单、常见问题排查，**智能客服系统运维与开发权威来源，每次客服bug/优化必须同步更新**）
 
 ### 问题追踪 (`docs/issues/`)
-- `docs/issues/tofix-safe.md` — 安全与并发一致性问题追踪（**时序安全、竞态条件、数据一致性问题权威来源**）
+- `docs/issues/tofix-safe.md` — 历史：安全与并发一致性问题追踪记录。2026-12-19 起不再作为现行检查清单或权威来源，现行自查要点见根目录 `REVIEW.md`「什么算出事」。
 - `docs/issues/tofix-app-frontend.md` — 买家 App 前端交互问题清单与修复计划（20 CRITICAL + 32 HIGH + 39 MEDIUM + 30 LOW，**买家端前端修复排程权威来源**）
 - `docs/issues/tofix5.md` — 平台红包系统代码审查问题清单（2P0 + 7P1 + 4P2 + 3P3，含修复方案与执行顺序，**红包系统修复排程权威来源**）
 - `docs/issues/tofix6.md` — 移除游客模式改造计划（认证二态统一、购物车本地化、抽奖公开化，F1-F14前端 + B1-B6后端，**游客模式移除排程权威来源**）
