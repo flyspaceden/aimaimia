@@ -10,10 +10,10 @@
 
 - 新需求先复述范围和方案（L0 免，L1 一句话）；用户已明确授权的范围不重复确认。业务规则、资金口径、数据删除或发布范围不清楚时先问用户，给出选项和推荐；普通实现细节按现有约定自己定。
 - 买家端功能，用户没限定 App 或小程序时，两端都检查、实现和验证，并各走各的发布门禁，因为两端是两套代码。某端不适用要说明理由。
-- 同一个 Bug 连续两次修复失败就停手，先分析根因并告诉用户，确认后再继续；再改第三次多半是在猜。
+- 先读相关代码和设计再改，不做猜测性修复。同一个 Bug 连续两次修复失败就停手，先分析根因并告诉用户，确认后再继续。
 - 保留用户已有的改动，不覆盖、不夹带无关修改。扩大范围要先确认；历史数据迁移、回填和重算要有明确授权。
 - 独立且不冲突的任务可以并行，但两个 Agent 不同时改同一个文件，有依赖的步骤按顺序做。
-- L1/L2 做完后找独立的只读 Agent 审查：High/Critical 必须修，Medium 说明怎么处理，Low 可以记下暂缓。审查工具用不了时如实说明缺了这一步，不说已审。
+- L1/L2 做完后找独立的只读 Agent 审查（分级按 `REVIEW.md`）：严重必须修，一般要修或说明怎么处理，小问题可以记下暂缓。审查工具用不了时如实说明缺了这一步，不说已审。
 - 仓库是公开的，凭据不写进任何会提交的文件，其他文件只写占位符。新增或变更的凭据记到本地 `docs/operations/密码本.md`，提交前确认它仍被 gitignore。
 - 实际改了服务器部署、数据库、进程、证书、Nginx 或第三方回调后，马上更新本地忽略的 `docs/operations/阿里云部署.md`，下次排查才有据可查。
 
@@ -38,11 +38,11 @@
 
 ## 3. 开发与验证
 
-- 金额、库存、奖励、支付的数据库状态写入放在 Serializable 事务里，CAS 条件写在事务内，并有幂等键和重试；少一样，并发时就可能多发钱或超扣库存。纯展示或格式调整不适用。
+- 金额、库存、奖励、支付的数据库状态写入放在 Serializable 事务里，CAS 条件写在事务内，并有幂等键和重试；少一样，并发时就可能多发钱或重复扣减。例外按第 2 节：支付回调对普通商品允许负库存，不在那里加库存 CAS。纯展示或格式调整不适用。
 - 改动涉及并发、资金、库存、状态机或认证时，按 `REVIEW.md`「什么算出事」逐条自查。`docs/issues/tofix-safe.md` 是历史问题记录，只作背景参考，不再当检查清单。
 - UI 改动（L1/L2）先读对应端的设计和响应式规范（入口见第 6 节），可借助 `ui-ux-pro-max` 等设计技能；技能不可用时按项目规范做，不说调用过。界面少放次要标签和说明文字，让布局本身说明含义。
-- 按受影响的端验证，各端命令见 `.claude/skills/verify/SKILL.md`。后端跑类型检查和相关测试，改 Prisma 加 `npx prisma validate`，迁移另做演练；前端跑类型检查并看页面。纯文档改动检查引用、规则一致性和敏感信息。自动化通过不等于真机验收。
-- App 新页面和 OTA 前，按 `docs/architecture/responsive-design.md` 做适用的检查。
+- 按受影响的端验证，各端命令见 `.claude/skills/verify/SKILL.md`。后端跑类型检查和相关测试，改 Prisma 加 `npx prisma validate`，迁移另做演练；前端跑类型检查并看页面。按影响范围检查 API、类型、状态、路由和跨端兼容。纯文档改动检查引用、规则一致性和敏感信息。自动化通过不等于真机验收。
+- App 新页面、代码审查和 OTA 前，按 `docs/architecture/responsive-design.md` 做适用的检查。
 - L1/L2 做完更新受影响的设计文档和 `plan.md` 对应进度，并说明下一步；L0 不更新，没有变化不追加重复记录。客服改动同步 `docs/features/智能客服.md`，AI 改动同步 `docs/ai/ai.md`。
 
 ## 4. Git 与发布
@@ -51,8 +51,9 @@
 - 不整体 merge 或覆盖长期分叉的 staging 与 main，不用目录级 ours/theirs 掩盖语义冲突。旧 staging 的保全引用、锁定和测试候选绑定不擅改，解锁或强推要单独授权。
 - 一个逻辑改动一个 commit，格式 `type(scope): 描述`；PR 模板的档位、怎么测的、怎么回滚都要填。
 - push、上测试、生产部署、App OTA/打包、小程序上传/提审/发布，各按用户给的授权范围执行；push 的授权不等于发布的授权。执行前说明改了什么、影响哪里，已有授权不重复问。
-- 用户已长期授权：L0/L1 改动（含 `docs/operations/frontend-fast-pr.md` 的 App/小程序简单前端快线）按档位做完审查、CI 通过后直接合入 main，不逐次询问；L2 要用户在对话里明确批准才合并。这项授权只管代码合入，不包括服务器、OTA、打包和小程序发布；main 的 PR、checks/e2e、strict 和禁止强推/删除等保护不放松。
+- 用户已长期授权：L0/L1 改动（含 `docs/operations/frontend-fast-pr.md` 的 App/小程序简单前端快线）按档位做完审查、CI 通过后直接合入 main，不逐次询问；L2 要用户在对话里明确批准才合并。这项授权只管代码合入，不包括服务器、OTA、打包和小程序发布；但 L0 网页改动合入 main 后会由 `deploy-l0-static.yml` 自动上线生产（条件见 `release-tiers.md` 第三节），合并前要清楚这一点。main 的 PR、checks/e2e、strict 和禁止强推/删除等保护不放松。
 - 生产后端发布会在停服后自动执行 `prisma migrate deploy`（`scripts/deploy-backend-versioned.sh`），迁移不能靠 revert 撤销，只能 fail-forward 或用发布前备份恢复。含迁移的改动在推送和发布前要醒目提示；删字段、改枚举、改利润公式还要写清数据回退步骤。
+- 每次 `eas build` 前先读 `app.json` 的 `expo.version`，告诉用户本次版本并问是否先 bump：版本号编进包后改不了，改了版本新旧包互不通 OTA。
 - App 范围是 `app/` 和根 `src/`，小程序是 `miniapp/`。改共享后端要检查两端兼容，不夹带另一端的代码或发布。GitHub push 不等于 App 或小程序已发布。
 - 发布、测试环境同步、OTA 和打包的操作步骤与报告格式见 `.claude/skills/release/SKILL.md`（Codex 也照此执行）；权威流程是 `docs/operations/branch-strategy.md` 和 `.github/workflows/deploy-release.yml`。旧文档里“push main 自动部署”“在 staging 开发后整体合并”等写法已过期，不要照做。
 
@@ -75,6 +76,7 @@
 | App UI | `docs/architecture/frontend.md`、`docs/architecture/responsive-design.md` 及其大字体补充方案 |
 | 卖家/管理 UI | `docs/architecture/seller.md`、`docs/architecture/admin-frontend.md`；seller 覆盖 sales 的前端/隐私部分 |
 | 业务功能 | `docs/README.md` 中相应 features、specs、plans；按明确覆盖关系读取 |
+| 架构决策 | `docs/architecture/key-decisions.md`（与本文件冲突时以本文件为准） |
 | 安全/审查 | `REVIEW.md`、`docs/testing/code-review-checklist.md` |
 | Git/部署/OTA | `.claude/skills/release/SKILL.md`、`docs/operations/branch-strategy.md`、`docs/operations/github操作.md`、`docs/operations/版本管理.md`、`docs/operations/app-发布与OTA手册.md` |
 
