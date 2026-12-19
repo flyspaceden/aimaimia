@@ -1,6 +1,8 @@
 // Stop 钩子：Claude 准备结束时，对改过的代码跑 scripts/check.mjs。
 // 没通过就退出码 2，把错误交回 Claude 继续修；同一轮最多拦 3 次，代码没变化不重复拦。
-// 只在功能分支上跑；main/staging 等分支、没有改动、或检查过的同一份代码都直接放行。
+// 只在自己的工作分支（claude/、codex/、feature/、hotfix/、fix/ 开头且上游是 origin 或还没有上游）上跑：
+// 检查会执行分支里的代码，gh pr checkout 下来的外部 fork 分支不能自动跑。
+// 检查过的同一份代码不重跑；钩子自身出错一律放行。
 import { execFileSync, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
@@ -8,8 +10,9 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const MAX_BLOCKS = 3;
-const SKIP_BRANCH = /^(?:HEAD|main|staging|staging-next|delivery\/.+|archive\/.+)$/;
-const RUN_TIMEOUT_MS = 540_000; // 留在钩子 600 秒超时之内
+const OWN_BRANCH = /^(?:claude|codex|feature|hotfix|fix)\//;
+const CHECK_BUDGET_MS = 480_000; // check.mjs 自己按这个期限停下各步骤，留在钩子 600 秒超时之内
+const RUN_TIMEOUT_MS = 540_000;
 const TAIL_LINES = 60;
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'core.quotepath=false', ...args], { cwd, encoding: 'utf8', maxBuffer: 256 << 20, stdio: ['ignore', 'pipe', 'ignore'] });
@@ -24,6 +27,11 @@ export function fingerprint(root) {
     try { h.update(readFileSync(path.join(root, name))); } catch { /* 读不到的文件只计名字 */ }
   }
   return h.digest('hex');
+}
+
+// 分支的上游不是 origin（比如 gh pr checkout 的 fork 分支）就不自动执行它的代码
+export function ownBranch(branch, remote) {
+  return OWN_BRANCH.test(branch) && (!remote || remote === 'origin');
 }
 
 // 决定这次要不要跑检查。state 记录上一次检查的指纹、结果和本轮已拦截次数
@@ -56,7 +64,9 @@ function main() {
     gitDir = path.resolve(root, git(root, 'rev-parse', '--git-dir').trim());
   } catch { return 0; }
   const checkScript = path.join(root, 'scripts/check.mjs');
-  if (SKIP_BRANCH.test(branch) || !existsSync(checkScript)) return 0;
+  let remote = '';
+  try { remote = git(root, 'config', '--get', `branch.${branch}.remote`).trim(); } catch { /* 还没有上游 */ }
+  if (!ownBranch(branch, remote) || !existsSync(checkScript)) return 0;
 
   const stateFile = path.join(gitDir, 'claude-stop-check.json');
   const state = readState(stateFile);
@@ -67,7 +77,10 @@ function main() {
     return 0;
   }
 
-  const r = spawnSync(process.execPath, [checkScript], { cwd: root, encoding: 'utf8', timeout: RUN_TIMEOUT_MS, maxBuffer: 64 << 20 });
+  const r = spawnSync(process.execPath, [checkScript], {
+    cwd: root, encoding: 'utf8', timeout: RUN_TIMEOUT_MS, maxBuffer: 64 << 20,
+    env: { ...process.env, CHECK_DEADLINE: String(Date.now() + CHECK_BUDGET_MS) },
+  });
   if (r.error || r.signal) {
     writeFileSync(stateFile, JSON.stringify({ fp, ok: false, blocks: 0 }));
     process.stdout.write(JSON.stringify({ systemMessage: `自动检查没有跑完（${r.error ? r.error.message : '超时'}），这次不拦截。` }));
@@ -85,7 +98,7 @@ function main() {
   const tail = `${r.stdout || ''}${r.stderr || ''}`.trimEnd().split('\n').slice(-TAIL_LINES).join('\n');
   process.stderr.write([
     `自动检查（node scripts/check.mjs）没通过，第 ${res.state.blocks}/${MAX_BLOCKS} 次。`,
-    '请修好后再结束。如果是环境问题（缺依赖、缺数据库等）修不了，说明原因后直接结束；不要为了通过检查去改测试或放宽规则。',
+    '这次改动引起的问题请修好再结束。以下情况说明原因后直接结束，不要扩大范围去修：失败原本就有、和这次改动无关、来自用户自己没提交的改动，或是环境问题（依赖没装全或过期、缺数据库等）。不要为了通过检查去改测试或放宽规则。',
     '',
     tail,
   ].join('\n'));

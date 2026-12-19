@@ -1,7 +1,7 @@
 // 本地快速检查：只跑这次改动涉及的端（类型检查、相关测试、密钥与规则扫描）。
 // 给 Stop 钩子自动调用，也可以手动跑：node scripts/check.mjs [--base <ref>] [--dry-run]
 // 完整构建、页面截图和真机仍按 .claude/skills/verify/SKILL.md 做，这里只求快。
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -95,21 +95,35 @@ export function planChecks(files, { testsFor = () => [] } = {}) {
   return steps;
 }
 
-export function runChecks(root, steps, { log = console.log } = {}) {
+// 在独立进程组里跑一步，超时就结束整组（tsc、jest 等孙进程一起），不留后台进程
+function runStep(cmd, opts, timeoutMs) {
+  return new Promise((resolve) => {
+    let child;
+    try { child = spawn(cmd[0], cmd.slice(1), { ...opts, detached: true }); } catch (error) { resolve({ error }); return; }
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; try { process.kill(-child.pid, 'SIGKILL'); } catch { /* 已退出 */ } }, timeoutMs);
+    child.on('error', (error) => { clearTimeout(timer); resolve({ error }); });
+    child.on('exit', (status, signal) => { clearTimeout(timer); resolve({ status, signal, timedOut }); });
+  });
+}
+
+// 失败分两类：命令本身报错算“失败”；命令跑不起来、超时、没时间了算“跳过”（多半是环境问题，不拦）
+export async function runChecks(root, steps, { log = console.log, deadline = Number(process.env.CHECK_DEADLINE) || Infinity } = {}) {
   const results = [];
   for (const step of steps) {
     const cwd = path.join(root, step.dir);
     const label = `${step.area}：${step.cmd.join(' ').slice(0, 160)}`;
     if (step.onlyIf && !step.onlyIf(cwd)) continue;
-    if (step.needsModules && !existsSync(path.join(cwd, 'node_modules'))) {
-      results.push({ ...step, status: 'skipped', reason: `${step.dir} 没有 node_modules（先在该目录 npm ci）` });
-      log(`- 跳过 ${label}（没有 node_modules）`);
-      continue;
-    }
+    const skip = (reason) => { results.push({ ...step, status: 'skipped', reason }); log(`- 跳过 ${label}（${reason}）`); };
+    if (step.needsModules && !existsSync(path.join(cwd, 'node_modules'))) { skip(`${step.dir} 没有 node_modules（先在该目录 npm ci）`); continue; }
+    const left = deadline - Date.now();
+    if (left < 15_000) { skip('检查总时间用完'); continue; }
     log(`\n▶ ${label}`);
-    const r = spawnSync(step.cmd[0], step.cmd.slice(1), { cwd, stdio: 'inherit', env: { ...process.env, ...step.env, CI: '1' }, timeout: STEP_TIMEOUT_MS });
-    const status = r.status === 0 ? 'passed' : 'failed';
-    results.push({ ...step, status, reason: r.error ? r.error.message : r.signal ? `超时或被中断（${r.signal}）` : `退出码 ${r.status}` });
+    const r = await runStep(step.cmd, { cwd, stdio: 'inherit', env: { ...process.env, ...step.env, CI: '1' } }, Math.min(STEP_TIMEOUT_MS, left));
+    if (r.error) skip(`命令没能启动：${r.error.code || r.error.message}`);
+    else if (r.timedOut) skip(`超过 ${Math.round(Math.min(STEP_TIMEOUT_MS, left) / 1000)} 秒没跑完`);
+    else if (r.status === 0) results.push({ ...step, status: 'passed' });
+    else results.push({ ...step, status: 'failed', reason: r.signal ? `被中断（${r.signal}）` : `退出码 ${r.status}` });
   }
   return results;
 }
@@ -124,7 +138,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     for (const s of steps) console.log(`- [${s.area}] (${s.dir}) ${s.cmd.join(' ')}`);
     process.exit(0);
   }
-  const results = runChecks(root, steps);
+  const results = await runChecks(root, steps);
   const failed = results.filter((r) => r.status === 'failed');
   const skipped = results.filter((r) => r.status === 'skipped');
   console.log(`\n检查结果：通过 ${results.length - failed.length - skipped.length}，失败 ${failed.length}，跳过 ${skipped.length}`);

@@ -15,6 +15,26 @@ test('能认出常见的真密钥格式', () => {
   assert.equal(secretFindings(`const dbPassword = "Kp9#mW2qZ7vRt4xL"`).length, 1);
 });
 
+test('不带引号、连接串、环境变量默认值、无 PEM 头私钥也能认出', () => {
+  const pw = 'Kp9' + 'mW2qZ7vRt';
+  const pkcs8 = 'MIIEvQ' + 'IBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7/x+kL9mQ2zR4tW8vN3pXy';
+  for (const [line, file] of [
+    [`DB_PASSWORD=${pw}`, '.env.example'], [`  POSTGRES_PASSWORD: ${pw}`, 'docker-compose.yml'], [`服务器 root 密码：\`${pw}\``, 'docs/ops.md'],
+    [`privateKey: '${pkcs8}'`, 'backend/src/x.ts'], [`url: "postgresql://app:${pw}@db:5432/x"`, 'backend/src/x.ts'],
+    [`secret: process.env.JWT_SECRET || '${pw}'`, 'backend/src/x.ts'], [`APP_SECRET2 = "${pw}"`, 'tools/x.py'],
+    [`const u = "postgresql://app:${pw}@db/x"`, 'backend/test/helpers/db.ts'], ['k = "AIza' + 'SyB4kQ9mZ2xR7tW3vN8pL5yH1cJ6fD0gS2a"', 'a.ts'],
+    ['//registry.npmjs.org/:_authToken=' + 'npm_' + 'Ab3dE5gH7jK9mN1pQ3sT5vX7zB9dF1hJ3lN5', '.npmrc'],
+  ]) assert.equal(secretFindings(line, file).length, 1, line);
+  for (const [line, file] of [
+    ['token: generateToken(user1)', 'a.ts'], ['password: dto.password', 'a.ts'], ['secret: this.config.jwtSecret2', 'a.ts'],
+    ['DATABASE_URL: postgresql://postgres:postgres@localhost:5432/aimaimai_test', '.github/workflows/e2e.yml'],
+    ['  JWT_SECRET: e2e-buyer-jwt-secret-2026', '.github/workflows/e2e.yml'], ['密码：见密码本', 'docs/a.md'],
+    ['ALIPAY_PUBLIC_KEY=MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx1y2z3w4v5u6', '.env.example'],
+    [`password: '${pw}'`, 'backend/src/x.spec.ts'], ['  token: ${{ secrets.GITHUB_TOKEN }}', '.github/workflows/a.yml'],
+    ['export JWT_SECRET=$(openssl rand -hex 32)', 'docs/x.md'],
+  ]) assert.deepEqual(secretFindings(line, file), [], line);
+});
+
 test('示例、占位符和允许标记不算', () => {
   for (const line of [
     "WECHAT_PAY_MERCHANT_PRIVATE_KEY: '-----BEGIN PRIVATE KEY-----\\nFAKE\\n-----END PRIVATE KEY-----'",
@@ -35,7 +55,7 @@ test('报告只给打码片段', () => {
 });
 
 test('不该提交的文件', () => {
-  for (const name of ['.env', 'backend/.env.production', 'docs/operations/.env.prod', 'certs/apiclient_key.pem', 'app/release.keystore', 'docs/operations/密码本.md']) assert.ok(FORBIDDEN_FILE.test(name), name);
+  for (const name of ['.env', 'backend/.env.production', 'docs/operations/.env.prod', 'certs/apiclient_key.pem', 'app/release.keystore', 'docs/operations/密码本.md', 'docs/operations/密码本-备份.md', 'alipay_private_key.txt', 'credentials.json', 'production.env', 'AuthKey_ABC.p8']) assert.ok(FORBIDDEN_FILE.test(name), name);
   for (const name of ['.env.example', 'backend/.env.example', 'src/env.ts', 'docs/key.md']) assert.ok(!FORBIDDEN_FILE.test(name), name);
   const read = () => 'VITE_API_BASE_URL=https://api.example.com\n';
   assert.deepEqual(scan({ files: ['website/.env.production'], patch: '', read }), []);
@@ -59,6 +79,9 @@ test('后台 Controller 用 @Public() 必须挂对应 Guard', () => {
   // 卖家文件挂了管理端 Guard 也不行
   assert.equal(controllerGuardIssues('backend/src/modules/seller/x/x.controller.ts', ok).length, 1);
   assert.deepEqual(controllerGuardIssues('backend/src/modules/order/order.controller.ts', bad), []);
+  // 不在 admin/seller 目录、但文件名表明是后台接口的也查
+  assert.equal(controllerGuardIssues('backend/src/modules/pickup/pickup-seller.controller.ts', bad).length, 1);
+  assert.equal(controllerGuardIssues('backend/src/modules/customer-service/cs-admin.controller.ts', bad).length, 1);
 });
 
 test('只扫新增行，并给出正确行号', () => {

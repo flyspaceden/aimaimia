@@ -2,35 +2,77 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bashDecision, editDecision, pushTargetsProtected, prNeedsApproval } from '../../.claude/hooks/guard.mjs';
-import { before, after, MAX_BLOCKS } from '../../.claude/hooks/stop-check.mjs';
+import { bashDecision, decide, editDecision, prNeedsApproval, isL2Path } from '../../.claude/hooks/guard.mjs';
+import { before, after, ownBranch, MAX_BLOCKS } from '../../.claude/hooks/stop-check.mjs';
 import { planChecks } from '../check.mjs';
+import { sync } from '../sync-agent-config.mjs';
 
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const hook = (name) => path.join(repoRoot, '.claude/hooks', name);
 
-test('guard：发布类命令要确认', () => {
-  const ask = (command, extra = {}) => bashDecision({ command, cwd: '/x', branchOf: () => 'claude/x', prOf: () => null, ...extra });
-  for (const cmd of ['eas build -p android --profile preview', 'npx eas-cli@latest update --branch preview', 'EXPO_PUBLIC_ENV=production eas update', 'eas update:republish --group abc', 'gh workflow run deploy-release.yml -f deploy_target=backend', '/Applications/wechatwebdevtools.app/Contents/MacOS/cli upload --project miniapp']) {
-    assert.ok(ask(cmd), cmd);
-  }
-  for (const cmd of ['eas whoami', 'gh workflow list', 'gh run view 123', 'git status', 'npm run build', 'git push -u origin claude/x', 'gh pr view 70']) {
+// 当前目录在 claude/x 分支；/main-dir 在 main 分支
+const branchOf = (d) => (d.startsWith('/main-dir') ? 'main' : 'claude/x');
+const ask = (command, extra = {}) => bashDecision({ command, cwd: '/x', branchOf, prOf: () => null, runOf: () => null, ...extra });
+
+test('guard：发布类命令要确认，包括换写法、套 shell、续行', () => {
+  for (const cmd of [
+    'eas build -p android --profile preview', 'npx eas-cli@latest update --branch preview', 'EXPO_PUBLIC_ENV=production eas update',
+    'eas update:republish --group abc', 'npx eas-cli@latest deploy', 'npm run deploy', 'npm run upload:production',
+    'gh workflow run deploy-release.yml -f deploy_target=backend', 'gh workflow run digital-asset-backfill.yml -f environment=production -f mode=execute',
+    'gh run rerun 123', 'gh api repos/o/r/actions/workflows/x.yml/dispatches -f ref=main',
+    '/Applications/wechatwebdevtools.app/Contents/MacOS/cli upload --project miniapp',
+    '"/Applications/wechat web devtools.app/Contents/MacOS/cli" upload --project miniapp',
+    '/Applications/wechatwebdevtools.app/Contents/MacOS/cli \\\n  upload --project miniapp',
+    'sh -c "eas build -p ios"', "bash -lc 'cd app && eas update --branch production'",
+  ]) assert.ok(ask(cmd), cmd);
+});
+
+test('guard：只提到发布字样、查看类命令不弹', () => {
+  for (const cmd of [
+    'eas whoami', 'eas build:list', 'eas update:list --branch preview', 'eas build --help', 'gh workflow list', 'gh run view 123',
+    'git status', 'npm run build', 'npm run build:production', 'git push -u origin claude/x', 'gh pr view 70',
+    'grep -rn "eas update" docs/', 'rg "eas build" app', 'grep "gh workflow run deploy-release" -r .github',
+    'git commit -m "docs: 说明 eas update 前要核对变量"', 'gh pr create --title x --body "发布前不要 eas update，也不要 gh workflow run deploy-release.yml"',
+    'echo "git push origin main"',
+  ]) assert.equal(ask(cmd), null, cmd);
+  // 重跑普通 CI 不弹，读不到名字时弹
+  assert.equal(ask('gh run rerun 9 --failed', { runOf: () => ({ workflowName: 'Buyer Frontend CI', name: 'checks' }) }), null);
+});
+
+test('guard：推送或提交到 main/staging 要确认', () => {
+  for (const cmd of [
+    'git push origin main', 'git push origin HEAD:main', 'git push --force origin claude/x:refs/heads/staging', 'git push origin :staging-next',
+    'git push origin --delete main', 'git push origin "HEAD:main"', "git push origin 'staging'", '/usr/bin/git push origin main',
+    '(git push origin main)', 'sh -c "git push origin main"', "bash -lc 'git push origin staging'", 'git push --all origin',
+    'git push origin \\\n  HEAD:staging-next', 'cd /main-dir && git push', 'git -C /main-dir push', 'git -C /main-dir push -o ci.skip origin',
+    'git -C /main-dir commit -am x', 'cd /main-dir; git merge claude/x',
+  ]) assert.ok(ask(cmd), cmd);
+  for (const cmd of ['git push -u origin HEAD', 'git push', 'git commit -am x', 'git -C /main-dir stash push -u -m tag', 'git -C /main-dir status']) {
     assert.equal(ask(cmd), null, cmd);
   }
 });
 
-test('guard：只在推送到 main/staging 时确认', () => {
-  assert.equal(pushTargetsProtected('git push origin claude/x', 'claude/x'), false);
-  assert.equal(pushTargetsProtected('git push -u origin HEAD', 'claude/x'), false);
-  for (const seg of ['git push origin main', 'git push origin HEAD:main', 'git push --force origin claude/x:refs/heads/staging', 'git push origin :staging-next', 'git push origin --delete main', 'git -C /repo push origin main']) {
-    assert.ok(pushTargetsProtected(seg, 'claude/x'), seg);
+test('guard：终端工具同样检查，开启自动合并要确认', () => {
+  assert.ok(decide({ tool_name: 'mcp__terminal__run_in_terminal', tool_input: { command: 'eas update --branch production' }, cwd: '/x' }));
+  assert.ok(decide({ tool_name: 'mcp__ccd_pr__set_auto_merge', tool_input: { enabled: true }, cwd: '/x' }));
+  assert.equal(decide({ tool_name: 'mcp__ccd_pr__set_auto_merge', tool_input: { enabled: false }, cwd: '/x' }), null);
+});
+
+test('guard：高风险路径表覆盖钱、库存订单、认证、规则与原生配置', () => {
+  for (const p of [
+    'backend/src/modules/payment/payment.service.ts', 'backend/src/modules/order/order.service.ts', 'backend/src/modules/after-sale/x.ts',
+    'backend/src/modules/bonus/engine/vip-upstream.service.ts', 'backend/src/modules/coupon/coupon.service.ts', 'backend/src/modules/auth/auth.service.ts',
+    'backend/src/modules/admin/config/admin-config.service.ts', 'backend/src/modules/pickup/pickup-seller.controller.ts', 'backend/src/modules/product/pricing.util.ts',
+    'backend/src/common/security/encryption.ts', 'backend/prisma/schema.prisma', 'plugins/withWeChat.js', 'miniapp/project.config.json',
+    'scripts/check.mjs', '.claude/skills/release/SKILL.md', 'src/content/legal/privacy.ts', 'app.json', 'miniapp/package.json',
+  ]) assert.ok(isL2Path(p), p);
+  for (const p of ['app/(tabs)/home.tsx', 'admin/src/pages/dashboard/index.tsx', 'docs/features/x.md', 'backend/src/modules/product/product.controller.ts', 'scripts/__tests__/x.test.mjs']) {
+    assert.equal(isL2Path(p), false, p);
   }
-  assert.ok(pushTargetsProtected('git push', 'main'));
-  assert.ok(pushTargetsProtected('git push origin HEAD', 'staging'));
 });
 
 test('guard：合并 PR 时按档位决定要不要确认', () => {
@@ -42,8 +84,10 @@ test('guard：合并 PR 时按档位决定要不要确认', () => {
   assert.match(prNeedsApproval({ body: body('L0'), files: [{ path: 'AGENTS.md' }] }), /高风险路径/);
   assert.match(prNeedsApproval({ body: 'no template', files: [] }), /没勾选档位/);
   assert.match(prNeedsApproval(null), /没能读到/);
-  const merge = bashDecision({ command: 'gh pr merge 70 --squash', cwd: '/x', branchOf: () => 'claude/x', prOf: () => ({ body: body('L2'), files: [] }) });
+  assert.match(prNeedsApproval({ body: body('L1'), files: [{ path: 'backend/src/modules/payment/alipay.service.ts' }] }), /高风险路径/);
+  const merge = ask('gh pr merge 70 --squash', { prOf: (ref) => (ref === '70' ? { body: body('L2'), files: [] } : null) });
   assert.match(merge, /明确批准/);
+  assert.equal(ask('gh pr merge 71 --squash --subject "x"', { prOf: () => ({ body: body('L1'), files: [{ path: 'app/cart.tsx' }] }) }), null);
 });
 
 test('guard：在 main/staging 上改已跟踪文件要确认，gitignore 的本地文件和别的仓库不管', () => {
@@ -56,6 +100,13 @@ test('guard：在 main/staging 上改已跟踪文件要确认，gitignore 的本
   assert.equal(decide('/repo/app/x.tsx'), null);
   assert.equal(decide('/other/src/a.ts'), null);
   assert.equal(decide('/Users/me/.claude/memory/x.md'), null);
+});
+
+test('stop-check：只在自己的工作分支上跑', () => {
+  assert.equal(ownBranch('claude/x', ''), true);
+  assert.equal(ownBranch('codex/x', 'origin'), true);
+  assert.equal(ownBranch('claude/x', 'fork-user'), false);
+  for (const b of ['main', 'staging', 'HEAD', 'pr-12', 'someone/feature', 'delivery/x']) assert.equal(ownBranch(b, ''), false, b);
 });
 
 test('stop-check：同一份代码不重跑，最多连续拦 3 次', () => {
@@ -115,6 +166,11 @@ test('stop-check 端到端：没通过退出 2 并带上输出，修好后放行
     rmSync(path.join(dir, 'BROKEN'));
     r = runStop(dir, true);
     assert.equal(r.status, 0); assert.equal(r.stderr, '');
+    // 上游不是 origin（比如 gh pr checkout 的 fork 分支）不执行分支里的代码
+    writeFileSync(path.join(dir, 'BROKEN'), '2');
+    g('config', 'branch.claude/test.remote', 'fork-user');
+    assert.equal(runStop(dir).status, 0);
+    g('config', '--unset', 'branch.claude/test.remote');
     g('stash', '-u', '-q'); g('checkout', '-q', 'main');
     writeFileSync(path.join(dir, 'BROKEN'), '1');
     assert.equal(runStop(dir).status, 0);
@@ -131,6 +187,39 @@ test('guard 端到端：输出 ask 决定，其余不输出', () => {
   // 坏输入不拦
   const bad = spawnSync(process.execPath, [hook('guard.mjs')], { input: 'not json', encoding: 'utf8' });
   assert.equal(bad.status, 0); assert.equal(bad.stdout, '');
+});
+
+test('sync-agent-config：补缺、更新旧版本，有本地改动的默认不动，--force 时先备份', () => {
+  const { dir, g } = tempRepo();
+  const target = mkdtempSync(path.join(tmpdir(), 'claude-sync-'));
+  try {
+    g('checkout', '-q', 'main');
+    writeFileSync(path.join(dir, 'AGENTS.md'), 'v1\n'); g('add', '.'); g('commit', '-qm', 'v1');
+    mkdirSync(path.join(dir, '.claude/hooks'), { recursive: true });
+    writeFileSync(path.join(dir, 'AGENTS.md'), 'v2\n');
+    writeFileSync(path.join(dir, 'CLAUDE.md'), 'main\n');
+    writeFileSync(path.join(dir, '.claude/settings.json'), '{"hooks":{"Stop":[]}}\n');
+    writeFileSync(path.join(dir, '.claude/hooks/run.sh'), 'echo\n');
+    g('add', '-f', '.'); g('commit', '-qm', 'v2');
+    mkdirSync(path.join(target, '.claude'));
+    writeFileSync(path.join(target, 'AGENTS.md'), 'v1\n');
+    writeFileSync(path.join(target, 'CLAUDE.md'), 'main\n本地加的一行\n');
+    writeFileSync(path.join(target, '.claude/settings.json'), '{"model":"x"}\n');
+    const quiet = { repo: dir, ref: 'main', target, log: () => {}, today: '20990101' };
+    const checked = sync({ ...quiet, check: true });
+    assert.deepEqual(checked.skipped, ['CLAUDE.md']);
+    assert.ok(!existsSync(path.join(target, '.claude/hooks/run.sh')));
+    const r = sync(quiet);
+    assert.deepEqual(r.written.sort(), ['.claude/hooks/run.sh', '.claude/settings.json', 'AGENTS.md']);
+    assert.equal(readFileSync(path.join(target, 'AGENTS.md'), 'utf8'), 'v2\n');
+    assert.equal(readFileSync(path.join(target, '.claude/rules-backup-20990101/AGENTS.md'), 'utf8'), 'v1\n');
+    assert.deepEqual(JSON.parse(readFileSync(path.join(target, '.claude/settings.json'), 'utf8')), { model: 'x', hooks: { Stop: [] } });
+    assert.match(readFileSync(path.join(target, 'CLAUDE.md'), 'utf8'), /本地加的一行/);
+    sync({ ...quiet, force: true });
+    assert.equal(readFileSync(path.join(target, 'CLAUDE.md'), 'utf8'), 'main\n');
+    assert.match(readFileSync(path.join(target, '.claude/rules-backup-20990101/CLAUDE.md'), 'utf8'), /本地加的一行/);
+    assert.equal(sync({ ...quiet, check: true }).written.length, 0);
+  } finally { rmSync(dir, { recursive: true, force: true }); rmSync(target, { recursive: true, force: true }); }
 });
 
 test('run.sh：脚本不存在时放行', () => {

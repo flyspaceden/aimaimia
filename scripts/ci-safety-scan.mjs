@@ -13,30 +13,55 @@ const PLACEHOLDER = /example|placeholder|your[_-]|xxx|\*{3}|changeme|dummy|fake|
 
 export const SECRET_RULES = [
   { name: '私钥', re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/, checkLine: true },
+  // 支付宝等常给不带 PEM 头的 base64 私钥（PKCS#8 以 MII…IBADAN 开头，PKCS#1 以 MII…IBAAKC 开头；公钥不会命中）
+  { name: '私钥（无 PEM 头）', re: /\bMII[A-Za-z0-9+/]{3}IBA(?:DAN|AKC)[A-Za-z0-9+/]{40,}/ },
   { name: 'AWS AccessKey', re: /\bAKIA[0-9A-Z]{16}\b/ },
   { name: '阿里云 AccessKey ID', re: /\bLTAI[0-9A-Za-z]{12,24}\b/ },
   { name: 'GitHub token', re: /\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{20,})/ },
   { name: 'Slack token', re: /\bxox[baprs]-[A-Za-z0-9-]{10,}/ },
-  { name: 'API key（sk-）', re: /\bsk-(?:ant-)?[A-Za-z0-9_-]{32,}/ },
+  { name: 'API key（sk-）', re: /\bsk-(?:ant-|proj-)?[A-Za-z0-9_-]{32,}/ },
+  { name: 'Stripe 密钥', re: /\b[rs]k_live_[A-Za-z0-9]{20,}/ },
+  { name: 'Google API key', re: /\bAIza[0-9A-Za-z_-]{35}\b/ },
+  { name: 'npm token', re: /\bnpm_[A-Za-z0-9]{36}\b|_authToken\s*=\s*[^\s$]{8,}/ },
   { name: 'JWT', re: /\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/ },
 ];
-const GENERIC = /\b[A-Za-z_]*(?:password|passwd|secret|api_?key|access_?key|private_?key|token)[A-Za-z_]*['"]?\s*[:=]\s*['"]([^'"\s]{16,})['"]/i;
 
-// 不该进仓库的文件：环境变量、证书与签名文件、本地运维记录
-export const FORBIDDEN_FILE = /(?:^|\/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]+)?|[^/]+\.(?:pem|key|p12|pfx|jks|keystore|mobileprovision)|id_(?:rsa|ed25519|ecdsa)|密码本\.md|阿里云部署\.md)$/;
+// 不该进仓库的文件：环境变量、证书与签名文件、凭据 JSON、本地运维记录
+export const FORBIDDEN_FILE = /(?:^|\/)(?:\.env(?!\.(?:example|sample|template)$)(?:\.[^/]+)?|[^/]+\.env|[^/]+\.(?:pem|key|p12|pfx|p8|jks|keystore|mobileprovision)|id_(?:rsa|ed25519|ecdsa)|[^/]*private[_-]?key[^/]*\.(?:txt|json|key|pem)|credentials\.json|service-account[^/]*\.json|密码本[^/]*|阿里云部署[^/]*)$/;
 
 const LOCKFILE = /(?:^|\/)(?:package-lock\.json|pnpm-lock\.yaml|yarn\.lock)$/;
 export const mask = (value) => (value.length <= 8 ? '****' : `${value.slice(0, 4)}…（${value.length} 位）`);
 
-// 只对“像随机串”的值报警：路径、URL、连字符拼起来的单词、没有数字的值都放过
+const KEYWORD = '(?:password|passwd|pwd|secret|api_?key|access_?key|private_?key|auth_?token|token)';
+// 通用规则：取出“值”再判断像不像真密钥。test: false 表示测试文件里也查
+const GENERIC_RULES = [
+  // xxxPassword = '...'、"secret": "..."
+  { re: new RegExp(`\\b[A-Za-z0-9_]*${KEYWORD}[A-Za-z0-9_]*['"]?\\s*[:=]\\s*['"\`]([^'"\`\\s]{8,})['"\`]`, 'i'), test: true },
+  // .env / shell / YAML 不带引号：DB_PASSWORD=...、export TOKEN=...、password: ...
+  { re: new RegExp(`^\\s*(?:export\\s+|-\\s+)?[A-Za-z0-9_]*${KEYWORD}[A-Za-z0-9_]*\\s*[=:]\\s*([^\\s'"\`#,;]{8,})\\s*(?:#.*)?$`, 'i'), test: true },
+  // 文档里的“root 密码：...”
+  { re: /(?:密码|口令|密钥|秘钥)\s*(?:是|为)?\s*[:：]\s*`?([\x21-\x7e]{6,}?)`?(?:\s|$|，|。|；)/ },
+  // 带口令的连接串：postgresql://user:pass@host
+  { re: /\b(?:postgres(?:ql)?|mysql|mariadb|rediss?|mongodb(?:\+srv)?|amqps?):\/\/[^\s:@/'"]*:([^\s@/'"]+)@/i, test: false },
+  // 环境变量的写死默认值：process.env.JWT_SECRET || '...'
+  { re: /process\.env\.[A-Z0-9_]*(?:SECRET|PASSWORD|PASSWD|TOKEN|KEY)[A-Z0-9_]*\s*(?:\|\||\?\?)\s*['"`]([^'"`\s]{8,})['"`]/, test: false },
+];
+
+// 只对“像随机串”的值报警：URL、路径、代码表达式、连字符拼起来的单词、没有数字的值都放过；
+// 长 base64 串（常见于私钥、AppSecret）即使含 / 也照报
 function looksLikePlaceholder(value) {
-  if (PLACEHOLDER.test(value) || /[^\x21-\x7e]/.test(value) || /[/:]/.test(value)) return true;
+  if (/^[A-Za-z0-9+/]{40,}={0,2}$/.test(value) && /\d/.test(value) && /[A-Za-z]/.test(value)) return PLACEHOLDER.test(value);
+  if (PLACEHOLDER.test(value) || /[^\x21-\x7e]/.test(value) || /[/:()[\]{}]/.test(value)) return true;
+  if (/^[A-Za-z_$][\w$]*(?:\.[\w$]+)+$/.test(value) || /^\$/.test(value)) return true;
   if (new Set(value).size < 6 || !/\d/.test(value) || !/[A-Za-z]/.test(value)) return true;
+  // e2e-buyer-jwt-secret-1 这类由英文单词拼成的测试值
+  const parts = value.split(/[-_.]/);
+  if (parts.length >= 3 && parts.filter((w) => /^[A-Za-z]{3,}$/.test(w)).length >= 2) return true;
   if (/^[A-Za-z]+(?:[-_.][A-Za-z0-9]+)+$/.test(value)) return true;
-  return /0123456789|abcdefgh/i.test(value);
+  return /0123456789|12345678|abcdefgh/i.test(value);
 }
-// 测试文件里的假口令很多，通用规则不看测试文件；具体平台的密钥格式照样扫
-const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|e2e)\/|\.(?:spec|test)\.[cm]?[jt]sx?$/;
+// 测试文件里的假口令很多：赋值类通用规则不看测试文件；平台密钥格式、连接串、环境变量默认值照样查
+const TEST_FILE = /(?:^|\/)(?:tests?|__tests__|e2e|fixtures?)\/|\.(?:spec|test)\.[cm]?[jt]sx?$/;
 
 export function secretFindings(line, file = '') {
   if (ALLOW.test(line)) return [];
@@ -48,8 +73,13 @@ export function secretFindings(line, file = '') {
     if (PLACEHOLDER.test(rule.checkLine ? line : m[0])) continue;
     found.push({ rule: rule.name, sample: mask(m[0]) });
   }
-  const g = line.match(GENERIC);
-  if (g && !found.length && !TEST_FILE.test(file) && !looksLikePlaceholder(g[1])) found.push({ rule: '疑似写死的密码/密钥', sample: mask(g[1]) });
+  if (found.length) return found;
+  const isTest = TEST_FILE.test(file);
+  for (const rule of GENERIC_RULES) {
+    if (isTest && rule.test !== false) continue;
+    const m = line.match(rule.re);
+    if (m && !looksLikePlaceholder(m[1])) return [{ rule: '疑似写死的密码/密钥', sample: mask(m[1]) }];
+  }
   return found;
 }
 
@@ -73,9 +103,11 @@ export function antdStaticIssues(name, content) {
 
 // 管理/卖家 Controller 用了 @Public() 就必须显式挂对应 Guard，否则等于对外完全公开
 export function controllerGuardIssues(name, content) {
-  const m = name.match(/^backend\/src\/modules\/(admin|seller)\/.+\.controller\.ts$/);
-  if (!m || !/@Public\(\)/.test(content)) return [];
-  const guard = m[1] === 'admin' ? 'AdminAuthGuard' : 'SellerAuthGuard';
+  if (!/^backend\/src\/.+\.controller\.ts$/.test(name) || !/@Public\(\)/.test(content)) return [];
+  const base = path.basename(name);
+  const kind = /\/modules\/admin\//.test(name) || /admin/i.test(base) ? 'admin' : /\/modules\/seller\//.test(name) || /seller/i.test(base) ? 'seller' : null;
+  if (!kind) return [];
+  const guard = kind === 'admin' ? 'AdminAuthGuard' : 'SellerAuthGuard';
   if (new RegExp(`@UseGuards\\([^)]*\\b${guard}\\b`).test(content)) return [];
   const line = content.split('\n').findIndex((l) => /@Public\(\)/.test(l)) + 1;
   return [{ line, rule: `用了 @Public() 但没有 @UseGuards(${guard}, ...)` }];

@@ -116,7 +116,7 @@
 
 ### 测试 (`docs/testing/`)
 - `docs/testing/2026-04-15-webapp-test-plan.md` — Web 端自动化测试计划 v0.1（管理后台+卖家后台，Playwright，L0-L3 分层，7 条 critical path，5 阶段实施，**Web 端 E2E 测试权威来源**）
-- `scripts/check.mjs` + `.claude/hooks/`（2026-12-19）— 本地自动检查与 Agent 钩子：`check.mjs` 按改动挑快速检查（类型、相关测试）并跑 `scripts/ci-safety-scan.mjs` 密钥与规则扫描；Stop 钩子在 Claude 结束前自动跑它，没通过把错误交回 Claude，最多连续拦 3 次；PreToolUse 钩子在 main/staging 上改文件、推 main/staging、合并 L2 PR、触发部署、App 打包/OTA、小程序上传前弹确认框（只确认，不拒绝）。CI 的 Buyer Frontend CI `scope` 任务对每个 PR 跑同一份扫描。
+- `scripts/check.mjs` + `.claude/hooks/` + `scripts/sync-agent-config.mjs`（2026-12-19）— 本地自动检查与 Agent 钩子。`check.mjs` 按改动挑快速检查（类型、相关测试）并跑 `scripts/ci-safety-scan.mjs` 密钥与规则扫描；Stop 钩子只在自己的工作分支（`claude/`、`codex/` 等，上游是 origin）上自动跑它，没通过把错误交回 Claude，同一份代码只拦一次、最多连续拦 3 次，环境问题记为跳过不拦；PreToolUse 钩子在 main/staging 上改文件或提交、推 main/staging、合并 L2 或改了高风险路径的 PR、开自动合并、触发或重跑部署类工作流、App 打包/OTA/托管发布、小程序上传前弹确认框（只确认，不拒绝；用 shell 重定向直接写文件不在覆盖范围内）。CI 的 Buyer Frontend CI `scope` 任务对每个 PR 跑同一份扫描。**桌面应用的 worktree 会话从原始目录根读规则、技能和钩子**，合并后要在任一 worktree 里运行 `node scripts/sync-agent-config.mjs`，把 main 上的版本装进原始目录（`--check` 只看差异；有本地改动的文件加 `--force` 才覆盖，覆盖前自动备份），再开新会话用 `/hooks` 确认已加载。
 
 ### 部署运维 (`docs/operations/`)
 - `docs/operations/deployment.md` — 部署架构与运维手册（域名规划、Nginx 配置、服务器环境、部署步骤、商户入驻过渡流程、Bug 排查指南，**部署运维权威来源**）
