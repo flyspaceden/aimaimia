@@ -22,7 +22,7 @@
 - **身份、权限与隐私**：买家/管理/卖家认证、JWT、Guard、权限码与角色（roles）、审计日志（audit）、账号注销、推荐码与推荐关系、买家编号（buyer-alias）、隐私脱敏（`backend/src/common/security/`）、虚拟号与风控（virtual-call、risk-control）、商户 `companyId` 隔离、商户入驻（merchant-application）、验证码、文件上传、客服 Socket 鉴权
 - **外部回调与定时任务**：支付/物流/微信平台回调与 webhook（含 wechat-mini-program-platform）、cron 重试与过期任务
 - **数据**：`backend/prisma/schema.prisma`、`backend/prisma/migrations/`、seed/bootstrap、任何回填或批量改数据脚本
-- **发布、基础设施与流程规则**：`.github/` 下所有文件、`scripts/deploy-*`、`scripts/ci-*`、`scripts/sync-*`、`scripts/prepare-*`、环境变量与证书、nginx/PM2 相关；以及流程规则文件 `AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`docs/operations/release-tiers.md`、`docs/operations/branch-strategy.md`（改规则本身不能免审自动合并）
+- **发布、基础设施与流程规则**：`.github/` 下所有文件、`scripts/deploy-*`、`scripts/ci-*`、`scripts/sync-*`、`scripts/prepare-*`、环境变量与证书、nginx/PM2 相关；以及流程规则文件 `AGENTS.md`、`CLAUDE.md`、`REVIEW.md`、`docs/operations/release-tiers.md`、`docs/operations/branch-strategy.md`、发布技能 `.claude/skills/release/SKILL.md`、Agent 钩子与项目设置 `.claude/settings.json`、`.claude/hooks/` 及钩子自动执行的 `scripts/check.mjs`（改规则本身不能免审自动合并）
 - **客户端原生与运行时**：`app.json`、`eas.json`、`plugins/`、`package.json` / 锁文件、`miniapp/project.config.json`、小程序 `app.config`、权限与隐私授权配置
 - **法律文本**：`src/content/legal/`、网站法律页
 
@@ -35,7 +35,7 @@
 | 动手前 | 不复述，直接改 | 一句话复述范围 | 完整复述需求与方案，用户同意后才动手 |
 | 设计技能 | 不调用 | 新页面或明显视觉改动时调用 | 按需调用 |
 | 自测 | 受影响端类型检查/构建 + 改动页面截图 | 相关单测 + 受影响页面检查 | 全量相关测试；migration 做克隆库演练；资金/状态/鉴权做并发与失败路径 |
-| 安全检查清单 | 不适用 | 判断是否涉及，涉及即升 L2 | 逐项执行 `docs/issues/tofix-safe.md` |
+| 安全检查清单 | 不适用 | 判断是否涉及，涉及即升 L2 | 按根目录 `REVIEW.md`「什么算出事」逐项自查（`docs/issues/tofix-safe.md` 已转为历史记录） |
 | 独立审查 | **不审** | 一轮只读审查；修复后只复核修复点 | 深度审查 + 安全审查；最多 3 轮，第 3 轮仍未通过就停下重新评估方案；后续轮次只看新增 diff |
 | CI | 定向检查（受影响端） | 定向检查 | 完整 e2e/quality gate |
 | 合并 main | CI 通过即合并，不再询问 | CI 通过即合并，不再询问 | **用户在对话中明确批准后**才合并 |
