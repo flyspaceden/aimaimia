@@ -29,6 +29,9 @@ ios/
 .claude/*
 !.claude/skills/
 !.claude/launch.json
+# 项目钩子（自动检查、发布前确认）随仓库共享；个人设置 settings.local.json 仍忽略
+!.claude/settings.json
+!.claude/hooks/
 .superpowers/
 
 # 敏感凭证与交付包（含支付宝私钥、合同原件等）

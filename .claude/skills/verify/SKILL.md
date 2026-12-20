@@ -26,6 +26,8 @@ git diff --name-only origin/main...HEAD; git status --short
 
 只验证受影响的端。worktree 里没有依赖时，只在该端目录装一次：`npm ci --prefer-offline --no-audit --no-fund`（App 在仓库根目录装）。
 
+先跑 `node scripts/check.mjs`：它按改动自动挑下表里的快速检查（类型、相关测试）并做密钥与规则扫描；Claude 结束前的 Stop 钩子也会自动跑它。它不做完整构建和截图，下面第 2、3 步仍按需要做。没装依赖的端会被跳过，报告时要写明。
+
 ## 2. 每端的检查命令
 
 | 端 | 检查（在该端目录运行） |

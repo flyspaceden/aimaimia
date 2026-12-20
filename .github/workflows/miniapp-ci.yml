@@ -33,6 +33,15 @@ jobs:
           node-version: 20
       - name: Verify scope and gate regression
         run: node --test scripts/__tests__/ci-release-scope.test.mjs scripts/__tests__/ci-web-tiers.test.mjs
+      # 仓库公开：新增内容里的密钥、后台静态 message、Controller 只挂 @Public() 在这里拦下
+      - name: Scan changes for secrets and rule violations
+        env:
+          CI_SCOPE_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          CI_SCOPE_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_SCOPE_EVENT: ${{ github.event_name }}
+        run: |
+          node --test scripts/__tests__/ci-safety-scan.test.mjs scripts/__tests__/claude-hooks.test.mjs
+          node scripts/ci-safety-scan.mjs
       - name: Select affected frontends
         id: scope
         env:
